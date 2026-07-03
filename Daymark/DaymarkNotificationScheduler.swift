@@ -9,6 +9,7 @@ private let notificationLogger = Logger(
 
 struct DaymarkNotificationSchedule: Equatable {
     static let identifierPrefix = "daymark.event."
+    static let targetIdentifierSuffix = ".target"
 
     let eventID: UUID
     let title: String
@@ -17,6 +18,7 @@ struct DaymarkNotificationSchedule: Equatable {
     let hour: Int
     let minute: Int
     let weekday: CountdownNotificationWeekday
+    let leadTime: CountdownNotificationLeadTime
 
     init(event: CountdownEvent) {
         eventID = event.id
@@ -26,14 +28,23 @@ struct DaymarkNotificationSchedule: Equatable {
         hour = Self.normalizedHour(event.notificationHour)
         minute = Self.normalizedMinute(event.notificationMinute)
         weekday = event.notificationWeekday
+        leadTime = event.notificationLeadTime
     }
 
     static func identifier(for eventID: UUID) -> String {
         "\(identifierPrefix)\(eventID.uuidString)"
     }
 
+    static func targetIdentifier(for eventID: UUID) -> String {
+        "\(identifier(for: eventID))\(targetIdentifierSuffix)"
+    }
+
     var identifier: String {
         Self.identifier(for: eventID)
+    }
+
+    var targetIdentifier: String {
+        Self.targetIdentifier(for: eventID)
     }
 
     func dateComponents(calendar: Calendar = .current) -> DateComponents {
@@ -55,6 +66,27 @@ struct DaymarkNotificationSchedule: Equatable {
         }
 
         return components
+    }
+
+    func targetReminderFireDate(now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        guard let daysBefore = leadTime.daysBefore,
+              let reminderDate = calendar.date(byAdding: .day, value: -daysBefore, to: targetDate) else {
+            return nil
+        }
+
+        var components = calendar.dateComponents([.year, .month, .day], from: reminderDate)
+        components.calendar = calendar
+        components.timeZone = calendar.timeZone
+        components.hour = hour
+        components.minute = minute
+        components.second = 0
+
+        guard let fireDate = calendar.date(from: components),
+              fireDate > now else {
+            return nil
+        }
+
+        return fireDate
     }
 
     static func normalizedHour(_ value: Int) -> Int {
@@ -136,8 +168,11 @@ final class DaymarkNotificationScheduler {
     }
 
     func cancelNotifications(for eventIDs: [UUID]) {
-        let identifiers = eventIDs.map { eventID in
-            DaymarkNotificationSchedule.identifier(for: eventID)
+        let identifiers = eventIDs.flatMap { eventID in
+            [
+                DaymarkNotificationSchedule.identifier(for: eventID),
+                DaymarkNotificationSchedule.targetIdentifier(for: eventID)
+            ]
         }
         guard !identifiers.isEmpty else { return }
 
@@ -229,7 +264,7 @@ final class DaymarkNotificationScheduler {
             )
 
             for schedule in schedules {
-                self.addNotification(for: schedule)
+                self.addNotifications(for: schedule)
             }
         }
     }
@@ -253,7 +288,12 @@ final class DaymarkNotificationScheduler {
         }
     }
 
-    private func addNotification(for schedule: DaymarkNotificationSchedule) {
+    private func addNotifications(for schedule: DaymarkNotificationSchedule) {
+        addRepeatingNotification(for: schedule)
+        addTargetReminderIfNeeded(for: schedule)
+    }
+
+    private func addRepeatingNotification(for schedule: DaymarkNotificationSchedule) {
         let content = UNMutableNotificationContent()
         content.title = schedule.title
         content.body = "查看今天的计日状态。"
@@ -280,6 +320,62 @@ final class DaymarkNotificationScheduler {
                     "addNotification success eventID=\(schedule.eventID.uuidString, privacy: .public) frequency=\(schedule.frequency.rawValue, privacy: .public) hour=\(schedule.hour) minute=\(schedule.minute)"
                 )
             }
+        }
+    }
+
+    private func addTargetReminderIfNeeded(for schedule: DaymarkNotificationSchedule) {
+        guard let fireDate = schedule.targetReminderFireDate() else {
+            notificationLogger.info(
+                "addTargetReminder skipped eventID=\(schedule.eventID.uuidString, privacy: .public) leadTime=\(schedule.leadTime.rawValue, privacy: .public)"
+            )
+            return
+        }
+
+        let content = UNMutableNotificationContent()
+        content.title = schedule.title
+        content.body = targetReminderBody(for: schedule.leadTime)
+        content.sound = .default
+        content.userInfo = ["eventID": schedule.eventID.uuidString]
+
+        let calendar = Calendar.current
+        var components = calendar.dateComponents(
+            [.year, .month, .day, .hour, .minute],
+            from: fireDate
+        )
+        components.calendar = calendar
+        components.timeZone = calendar.timeZone
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        let request = UNNotificationRequest(
+            identifier: schedule.targetIdentifier,
+            content: content,
+            trigger: trigger
+        )
+
+        center.add(request) { error in
+            if let error {
+                notificationLogger.error(
+                    "addTargetReminder failed eventID=\(schedule.eventID.uuidString, privacy: .public) error=\(String(describing: error), privacy: .public)"
+                )
+            } else {
+                notificationLogger.info(
+                    "addTargetReminder success eventID=\(schedule.eventID.uuidString, privacy: .public) leadTime=\(schedule.leadTime.rawValue, privacy: .public) fireDate=\(fireDate, privacy: .public)"
+                )
+            }
+        }
+    }
+
+    private func targetReminderBody(for leadTime: CountdownNotificationLeadTime) -> String {
+        switch leadTime {
+        case .none:
+            "查看今天的计日状态。"
+        case .sameDay:
+            "目标日就是今天。"
+        case .oneDay:
+            "距离目标日还有 1 天。"
+        case .threeDays:
+            "距离目标日还有 3 天。"
+        case .sevenDays:
+            "距离目标日还有 7 天。"
         }
     }
 }

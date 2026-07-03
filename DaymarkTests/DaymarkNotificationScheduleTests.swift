@@ -81,6 +81,10 @@ final class DaymarkNotificationScheduleTests: XCTestCase {
             DaymarkNotificationSchedule.identifier(for: eventID),
             "daymark.event.3A7F4F73-40BC-4E2C-A02B-19A8B6C62F3D"
         )
+        XCTAssertEqual(
+            DaymarkNotificationSchedule.targetIdentifier(for: eventID),
+            "daymark.event.3A7F4F73-40BC-4E2C-A02B-19A8B6C62F3D.target"
+        )
     }
 
     func testScheduleClampsInvalidHourAndMinute() {
@@ -92,6 +96,51 @@ final class DaymarkNotificationScheduleTests: XCTestCase {
         XCTAssertEqual(schedule.minute, 0)
     }
 
+    func testTargetReminderFireDateUsesLeadTimeAndNotificationTime() {
+        let event = event(
+            targetDate: date(year: 2026, month: 7, day: 10),
+            hour: 8,
+            minute: 45,
+            leadTime: .threeDays
+        )
+        let schedule = DaymarkNotificationSchedule(event: event)
+
+        let fireDate = schedule.targetReminderFireDate(
+            now: date(year: 2026, month: 7, day: 1),
+            calendar: calendar
+        )
+
+        XCTAssertEqual(fireDate, date(year: 2026, month: 7, day: 7, hour: 8, minute: 45))
+    }
+
+    func testTargetReminderFireDateReturnsNilWhenLeadTimeIsNone() {
+        let schedule = DaymarkNotificationSchedule(event: event(leadTime: .none))
+
+        XCTAssertNil(
+            schedule.targetReminderFireDate(
+                now: date(year: 2026, month: 7, day: 1),
+                calendar: calendar
+            )
+        )
+    }
+
+    func testTargetReminderFireDateReturnsNilWhenFireDateHasPassed() {
+        let event = event(
+            targetDate: date(year: 2026, month: 7, day: 10),
+            hour: 9,
+            minute: 0,
+            leadTime: .sevenDays
+        )
+        let schedule = DaymarkNotificationSchedule(event: event)
+
+        XCTAssertNil(
+            schedule.targetReminderFireDate(
+                now: date(year: 2026, month: 7, day: 4),
+                calendar: calendar
+            )
+        )
+    }
+
     private func event(
         title: String = "Event",
         targetDate: Date? = nil,
@@ -100,6 +149,7 @@ final class DaymarkNotificationScheduleTests: XCTestCase {
         hour: Int = 9,
         minute: Int = 0,
         weekday: CountdownNotificationWeekday = .monday,
+        leadTime: CountdownNotificationLeadTime = .none,
         isArchived: Bool = false,
         deletedAt: Date? = nil
     ) -> CountdownEvent {
@@ -111,18 +161,23 @@ final class DaymarkNotificationScheduleTests: XCTestCase {
             notificationHour: hour,
             notificationMinute: minute,
             notificationWeekday: weekday,
+            notificationLeadTime: leadTime,
             isArchived: isArchived,
             deletedAt: deletedAt
         )
     }
 
     private func date(year: Int, month: Int, day: Int) -> Date {
+        date(year: year, month: month, day: day, hour: 9, minute: 0)
+    }
+
+    private func date(year: Int, month: Int, day: Int, hour: Int, minute: Int) -> Date {
         var components = DateComponents()
         components.year = year
         components.month = month
         components.day = day
-        components.hour = 9
-        components.minute = 0
+        components.hour = hour
+        components.minute = minute
         components.second = 0
         return calendar.date(from: components)!
     }

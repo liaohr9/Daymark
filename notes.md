@@ -181,6 +181,25 @@
   - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
   - Test run emitted an XCTest framework binary parsing warning, but no Daymark compile warning or test failure.
 
+## 2026-07-04 Event Advance Reminders
+- Current notification scheduler:
+  - Builds one repeated `UNCalendarNotificationTrigger` per notification-enabled event.
+  - Request identifier format: `daymark.event.<UUID>`.
+  - Bulk cleanup removes all pending requests with the `daymark.event.` prefix.
+- Implementation target:
+  - Add `CountdownNotificationLeadTime` with no reminder, same day, 1 day before, 3 days before, and 7 days before.
+  - Add a second one-time request identifier `daymark.event.<UUID>.target`.
+  - Use `targetDate - leadDays` plus event notification hour/minute as the one-time fire date.
+  - Skip one-time target requests when the calculated fire date is not in the future.
+- Implementation result:
+  - Added `notificationLeadTimeRawValue` and `CountdownNotificationLeadTime`.
+  - Notification sync now schedules the existing repeated notification plus an optional one-time target reminder.
+  - Event detail notification settings now include `目标提醒`.
+  - Added tests for target reminder identifier, target fire date, no-reminder, and past-fire-date behavior.
+- Verification:
+  - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
+  - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
+
 ---
 
 # Notes: Daymark App Icon

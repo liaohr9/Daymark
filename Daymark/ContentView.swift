@@ -991,6 +991,12 @@ private struct EventDetailView: View {
                         displayedComponents: [.hourAndMinute]
                     )
 
+                    Picker("目标提醒", selection: binding(\.notificationLeadTime)) {
+                        ForEach(CountdownNotificationLeadTime.allCases) { leadTime in
+                            Text(leadTime.displayName).tag(leadTime)
+                        }
+                    }
+
                     Text(notificationSummary)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1037,15 +1043,20 @@ private struct EventDetailView: View {
 
         switch event.notificationFrequency {
         case .daily:
-            return "每天 \(timeText) 通知。"
+            return "每天 \(timeText) 通知。\(targetReminderSummary)"
         case .weekly:
-            return "每周\(event.notificationWeekday.displayName) \(timeText) 通知。"
+            return "每周\(event.notificationWeekday.displayName) \(timeText) 通知。\(targetReminderSummary)"
         case .yearly:
             let components = Calendar.current.dateComponents([.month, .day], from: event.targetDate)
             let month = components.month ?? 1
             let day = components.day ?? 1
-            return "每年 \(month) 月 \(day) 日 \(timeText) 通知。"
+            return "每年 \(month) 月 \(day) 日 \(timeText) 通知。\(targetReminderSummary)"
         }
+    }
+
+    private var targetReminderSummary: String {
+        guard event.notificationLeadTime != .none else { return "" }
+        return " 目标日前提醒：\(event.notificationLeadTime.displayName)。"
     }
 
     private func binding<Value>(_ keyPath: ReferenceWritableKeyPath<CountdownEvent, Value>) -> Binding<Value> {

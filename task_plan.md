@@ -201,3 +201,30 @@ Make the left sidebar easier to use when the user has many events by adding even
 
 ## Status
 **Complete** - Sidebar search and sort controls are implemented; Debug build and `DaymarkTests` passed.
+
+---
+
+# Task Plan: Event Advance Reminders
+
+## Goal
+Add optional one-time target-date reminders for events so users can be notified on the day of an event or several days before it.
+
+## Phases
+- [x] Phase 1: Inspect current notification model, scheduler, UI, and tests.
+- [x] Phase 2: Add notification lead-time data to `CountdownEvent`.
+- [x] Phase 3: Schedule one-time target reminders alongside existing repeated notifications.
+- [x] Phase 4: Add event-detail UI and summary text.
+- [x] Phase 5: Add focused scheduler tests.
+- [x] Phase 6: Run command-line build/tests and commit.
+
+## Decisions Made
+- Keep existing daily/weekly/yearly repeated notification behavior unchanged.
+- Add a separate target reminder with choices: no reminder, same day, 1 day before, 3 days before, or 7 days before.
+- Use the event notification time for both repeated notifications and target reminders.
+- Do not schedule target reminders whose fire date is already in the past.
+
+## Errors Encountered
+- None yet.
+
+## Status
+**Complete** - Event target reminders are implemented; Debug build and `DaymarkTests` passed.

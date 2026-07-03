@@ -114,6 +114,46 @@ enum CountdownNotificationWeekday: Int, CaseIterable, Codable, Identifiable {
     }
 }
 
+enum CountdownNotificationLeadTime: String, CaseIterable, Codable, Identifiable {
+    case none
+    case sameDay
+    case oneDay
+    case threeDays
+    case sevenDays
+
+    var id: String { rawValue }
+
+    var daysBefore: Int? {
+        switch self {
+        case .none:
+            nil
+        case .sameDay:
+            0
+        case .oneDay:
+            1
+        case .threeDays:
+            3
+        case .sevenDays:
+            7
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .none:
+            "不提醒"
+        case .sameDay:
+            "当天"
+        case .oneDay:
+            "提前 1 天"
+        case .threeDays:
+            "提前 3 天"
+        case .sevenDays:
+            "提前 7 天"
+        }
+    }
+}
+
 @Model
 final class CountdownEvent {
     static let trashRetentionDays = 7
@@ -129,6 +169,7 @@ final class CountdownEvent {
     var notificationHour: Int = 9
     var notificationMinute: Int = 0
     var notificationWeekdayRawValue: Int = CountdownNotificationWeekday.monday.rawValue
+    var notificationLeadTimeRawValue: String = CountdownNotificationLeadTime.none.rawValue
     var accentName: String
     var symbolName: String
     var isArchived: Bool
@@ -148,6 +189,7 @@ final class CountdownEvent {
         notificationHour: Int = 9,
         notificationMinute: Int = 0,
         notificationWeekday: CountdownNotificationWeekday = .monday,
+        notificationLeadTime: CountdownNotificationLeadTime = .none,
         accentName: String = "blue",
         symbolName: String = "calendar",
         isArchived: Bool = false,
@@ -166,6 +208,7 @@ final class CountdownEvent {
         self.notificationHour = notificationHour
         self.notificationMinute = notificationMinute
         self.notificationWeekdayRawValue = notificationWeekday.rawValue
+        self.notificationLeadTimeRawValue = notificationLeadTime.rawValue
         self.accentName = accentName
         self.symbolName = symbolName
         self.isArchived = isArchived
@@ -210,6 +253,14 @@ final class CountdownEvent {
         get { CountdownNotificationWeekday(rawValue: notificationWeekdayRawValue) ?? .monday }
         set {
             notificationWeekdayRawValue = newValue.rawValue
+            updatedAt = Date()
+        }
+    }
+
+    var notificationLeadTime: CountdownNotificationLeadTime {
+        get { CountdownNotificationLeadTime(rawValue: notificationLeadTimeRawValue) ?? .none }
+        set {
+            notificationLeadTimeRawValue = newValue.rawValue
             updatedAt = Date()
         }
     }
