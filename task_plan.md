@@ -122,3 +122,33 @@ Move trash cleanup out of the global top-right toolbar, make sidebar categories 
 
 ## Status
 **Complete** - Trash cleanup moved out of the top-right toolbar, sidebar sections are collapsible, and delete shortcuts now resolve the current selection. `DaymarkTests` and Debug build passed.
+
+---
+
+# Task Plan: Event Notifications
+
+## Goal
+Add per-event local notifications so Daymark can remind users daily, weekly, or yearly at a chosen time.
+
+## Phases
+- [x] Phase 1: Commit current default-star fix and create a feature branch.
+- [x] Phase 2: Add notification schedule data to `CountdownEvent`.
+- [x] Phase 3: Add a local notification scheduler with logging and permission handling.
+- [x] Phase 4: Add event-detail and settings UI for notification configuration.
+- [x] Phase 5: Add focused unit tests for schedule generation.
+- [x] Phase 6: Run command-line tests/build, commit, push, and create PR if a remote is available.
+
+## Decisions Made
+- Use local `UserNotifications` scheduling, not APNs and not WidgetKit, so notifications can fire after the app has scheduled them without the app staying in the foreground.
+- Store notification settings per event, matching the existing per-event day-count and display settings.
+- Keep one pending notification request per event using a stable `daymark.event.<UUID>` identifier.
+- Do not run UI tests because notification permission prompts require user interaction.
+
+## Errors Encountered
+- The repository currently has no configured git remote and `gh` is not installed, so PR creation may be blocked after local implementation.
+- Initial notification test build produced one Swift actor-isolation warning from using `DaymarkNotificationSchedule.identifier` as a function reference; replaced it with an explicit closure and reran verification cleanly.
+- `git push -u origin codex/add-event-notifications` failed because `origin` is not configured.
+- `gh pr create --fill --base main --head codex/add-event-notifications` failed because `gh` is not installed.
+
+## Status
+**Complete locally, PR blocked by repository setup** - Build and `DaymarkTests` passed; implementation is committed on `codex/add-event-notifications`, but push/PR needs a configured remote or GitHub CLI.

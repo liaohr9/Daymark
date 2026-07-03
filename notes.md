@@ -124,6 +124,25 @@
 - Whether persistence should use SwiftData directly in the App Group container or use SwiftData in app plus a compact shared snapshot for widgets.
 - Whether to include menu bar quick access in v1 or leave it for a later iteration.
 
+## 2026-07-04 Event Notifications Implementation Notes
+- Branch: `codex/add-event-notifications`
+- Planned notification engine: `UNUserNotificationCenter` with repeating `UNCalendarNotificationTrigger`.
+- SDK evidence from `/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk`: `UNUserNotificationCenter`, `UNCalendarNotificationTrigger`, `UNNotificationRequest`, and `requestAuthorization` are available on macOS 10.14+.
+- Local notification requests should use stable identifiers so schedule changes can cancel or replace pending notifications.
+- This repository currently has no `origin` remote and no `gh` command, so push/PR creation needs a remote URL or GitHub CLI setup.
+- Implemented per-event fields for enabled state, daily/weekly/yearly frequency, hour, minute, and weekly weekday.
+- Added `DaymarkNotificationScheduler` to request permission, replace pending Daymark notification requests, and log sync/add/cancel outcomes under subsystem `liaohr.Daymark`.
+- Event detail now exposes notification controls; Settings now exposes current notification authorization status and a request-permission button.
+- Focused unit tests in `DaymarkNotificationScheduleTests` cover daily, weekly, yearly, excluded events, identifier stability, and invalid time clamping.
+- Verification:
+  - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
+  - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
+- Commit:
+  - `e692ef4 feat(app): add event notifications` before final plan-record amend.
+- Push/PR attempt:
+  - `git push -u origin codex/add-event-notifications` failed: `origin` is not configured.
+  - `gh pr create --fill --base main --head codex/add-event-notifications` failed: `gh` is not installed.
+
 ---
 
 # Notes: Daymark App Icon

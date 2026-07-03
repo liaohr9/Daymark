@@ -475,6 +475,9 @@ struct ContentView: View {
 
         saveWidgetSnapshot(including: additionalEvents)
         WidgetCenter.shared.reloadAllTimelines()
+        DaymarkNotificationScheduler.shared.syncNotifications(
+            for: mergedSnapshotEvents(including: additionalEvents)
+        )
         contentLogger.info("WidgetCenter reloadAllTimelines requested")
     }
 
@@ -842,6 +845,36 @@ private struct EventDetailView: View {
                 }
             }
 
+            Section("通知") {
+                Toggle("启用通知", isOn: binding(\.notificationEnabled))
+
+                if event.notificationEnabled {
+                    Picker("重复", selection: binding(\.notificationFrequency)) {
+                        ForEach(CountdownNotificationFrequency.allCases) { frequency in
+                            Text(frequency.displayName).tag(frequency)
+                        }
+                    }
+
+                    if event.notificationFrequency == .weekly {
+                        Picker("星期", selection: binding(\.notificationWeekday)) {
+                            ForEach(CountdownNotificationWeekday.allCases) { weekday in
+                                Text(weekday.displayName).tag(weekday)
+                            }
+                        }
+                    }
+
+                    DatePicker(
+                        "时间",
+                        selection: notificationTimeBinding,
+                        displayedComponents: [.hourAndMinute]
+                    )
+
+                    Text(notificationSummary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Picker("图标", selection: binding(\.symbolName)) {
                 ForEach(symbolOptions) { option in
                     Label(option.displayName, systemImage: option.symbolName)
@@ -853,6 +886,44 @@ private struct EventDetailView: View {
             Toggle("归档此事件", isOn: binding(\.isArchived))
         }
         .formStyle(.grouped)
+    }
+
+    private var notificationTimeBinding: Binding<Date> {
+        Binding(
+            get: {
+                var components = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+                components.hour = DaymarkNotificationSchedule.normalizedHour(event.notificationHour)
+                components.minute = DaymarkNotificationSchedule.normalizedMinute(event.notificationMinute)
+                return Calendar.current.date(from: components) ?? Date()
+            },
+            set: { newValue in
+                let components = Calendar.current.dateComponents([.hour, .minute], from: newValue)
+                event.notificationHour = DaymarkNotificationSchedule.normalizedHour(components.hour ?? 9)
+                event.notificationMinute = DaymarkNotificationSchedule.normalizedMinute(components.minute ?? 0)
+                event.updatedAt = Date()
+                onChanged()
+            }
+        )
+    }
+
+    private var notificationSummary: String {
+        let timeText = String(
+            format: "%02d:%02d",
+            DaymarkNotificationSchedule.normalizedHour(event.notificationHour),
+            DaymarkNotificationSchedule.normalizedMinute(event.notificationMinute)
+        )
+
+        switch event.notificationFrequency {
+        case .daily:
+            return "每天 \(timeText) 通知。"
+        case .weekly:
+            return "每周\(event.notificationWeekday.displayName) \(timeText) 通知。"
+        case .yearly:
+            let components = Calendar.current.dateComponents([.month, .day], from: event.targetDate)
+            let month = components.month ?? 1
+            let day = components.day ?? 1
+            return "每年 \(month) 月 \(day) 日 \(timeText) 通知。"
+        }
     }
 
     private func binding<Value>(_ keyPath: ReferenceWritableKeyPath<CountdownEvent, Value>) -> Binding<Value> {
