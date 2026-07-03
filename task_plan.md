@@ -31,3 +31,94 @@ Iteratively build Daymark into a macOS countdown/day-count app with a configurab
 
 ## Status
 **Needs next iteration** - Debug build/test pass, widget reads the shared snapshot successfully, but background freshness should be improved by replacing the single-entry timeline with multi-day timeline entries.
+
+---
+
+# Task Plan: Apply Daymark Project Icon
+
+## Goal
+Generate a Daymark app icon that matches the countdown/day-count product, install it into the macOS asset catalog, and verify Xcode accepts the asset set.
+
+## Phases
+- [x] Phase 1: Inspect app code and current asset catalog.
+- [x] Phase 2: Generate and save a 1024px source icon.
+- [x] Phase 3: Produce all macOS AppIcon PNG sizes and update `Contents.json`.
+- [x] Phase 4: Build the app target to verify asset compilation.
+
+## Key Questions
+1. What visual concept matches Daymark without adding unsupported product meaning?
+2. Which AppIcon sizes does the existing macOS asset catalog require?
+
+## Decisions Made
+- Use the existing `Daymark/Assets.xcassets/AppIcon.appiconset` rather than adding a separate icon asset.
+- Preserve the modified `Daymark/ContentView.swift`; this task does not require editing app code.
+- 2026-07-03 refinement: replace the initial calendar/sunrise/progress-ring icon with a simpler calendar plus stopwatch icon per user request.
+- 2026-07-03 refinement 2: replace the calendar plus stopwatch icon with an even simpler centered blank calendar containing only one tick.
+
+## Errors Encountered
+- `plutil -lint Daymark/Assets.xcassets/AppIcon.appiconset/Contents.json` reported `Unexpected character { at line 1`; verified the file with `python3 -m json.tool` instead.
+
+## Status
+**Complete** - The centered blank calendar plus tick icon PNGs are installed, Xcode generated `AppIcon.icns`, and the Debug app build succeeded.
+
+---
+
+# Task Plan: Event Count Rules and Display Formats
+
+## Goal
+Let each Daymark event choose whether the first day counts and how the duration is displayed, then make the app and widget render the same value.
+
+## Phases
+- [x] Phase 1: Inspect event model, calculator, widget snapshot, widget view, and tests.
+- [x] Phase 2: Add event-level count convention and display format data.
+- [x] Phase 3: Update app form, sidebar/detail preview, and widget rendering.
+- [x] Phase 4: Add focused calculator tests and run command-line verification.
+
+## Decisions Made
+- Store these options on `CountdownEvent`, not only in app settings, so each widget-selected event carries its own display rule.
+- Keep defaults compatible with the current app: first day not counted and display in days.
+
+## Status
+**Complete** - Event-level first-day counting and display formats are implemented for the app and widget. `DaymarkTests` and Debug build passed.
+
+---
+
+# Task Plan: Event Trash Recovery
+
+## Goal
+Add a recycle bin so deleted events remain recoverable for 7 days and can also be manually emptied.
+
+## Phases
+- [x] Phase 1: Inspect current delete, snapshot, and sidebar selection paths.
+- [x] Phase 2: Add event-level deletion timestamp and 7-day expiration helpers.
+- [x] Phase 3: Replace destructive delete with soft delete, add trash UI, restore, permanent delete, and empty trash.
+- [x] Phase 4: Add focused tests and run command-line verification.
+
+## Decisions Made
+- Use `deletedAt` on `CountdownEvent` so deleted events stay in SwiftData for recovery.
+- Exclude deleted events from the main event list and Widget snapshot.
+- Keep default delete confirmation, but change the result to "move to trash" instead of permanent deletion.
+
+## Status
+**Complete** - Deleted events move to a 7-day trash, can be restored or permanently deleted, and trash can be emptied manually. `DaymarkTests` and Debug build passed.
+
+---
+
+# Task Plan: Sidebar Trash Interaction Refinement
+
+## Goal
+Move trash cleanup out of the global top-right toolbar, make sidebar categories collapsible, and fix Cmd+Backspace deleting the wrong event.
+
+## Phases
+- [x] Phase 1: Inspect current sidebar, toolbar, selection, and delete shortcut paths.
+- [x] Phase 2: Move empty-trash action into the trash context/detail area.
+- [x] Phase 3: Make sidebar sections collapsible.
+- [x] Phase 4: Route delete shortcuts through the current selection instead of captured detail data.
+- [x] Phase 5: Run command-line build/test verification.
+
+## Decisions Made
+- Keep clear-trash destructive confirmation, but expose it inside the trash section/detail instead of as a global toolbar action.
+- Use current `selectedEventID` for keyboard deletion to avoid deleting the fallback first event.
+
+## Status
+**Complete** - Trash cleanup moved out of the top-right toolbar, sidebar sections are collapsible, and delete shortcuts now resolve the current selection. `DaymarkTests` and Debug build passed.

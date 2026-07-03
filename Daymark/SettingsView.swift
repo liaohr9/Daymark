@@ -5,13 +5,13 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Picker("计日规则", selection: $conventionRawValue) {
+            Picker("新事件默认第一天规则", selection: $conventionRawValue) {
                 ForEach(DayCountConvention.allCases) { convention in
                     Text(convention.displayName).tag(convention.rawValue)
                 }
             }
 
-            Text("桌面小组件会显示当前默认事件，或显示每个小组件实例自己选择的事件。事件更新后，Daymark 会请求系统刷新 WidgetKit 时间线。")
+            Text("已有事件的第一天规则和显示形式在事件详情里单独设置。桌面小组件会跟随所选事件的配置。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }

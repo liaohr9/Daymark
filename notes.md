@@ -76,6 +76,38 @@
 - Production should switch to real App Group entitlements by adding a valid Apple Development team/certificate and setting `CODE_SIGN_ENTITLEMENTS` for the app and widget targets.
 - Current timeline implementation returns one entry and `.after(nextRefresh)`. If WidgetKit delays that reload while the app is not foreground, the displayed day count can stay stale.
 
+## 2026-07-03 Event Count Rule and Display Format
+- Added event-level count convention and display style fields to `CountdownEvent`; defaults preserve previous behavior: first day not counted and display in days.
+- `DayCountConvention.inclusive` now adds 1 day for both future countdowns and past elapsed counts.
+- Added display styles: days, weeks, months, years, years + months, years + months + days, and weeks + days.
+- Widget snapshots now include `dayCountConvention` and `displayStyle`; decoding old snapshot JSON defaults missing fields to zero-based days.
+- Main panel event details now expose `第一天` and `显示形式` controls. Existing app settings now describe only the default first-day rule for newly created events.
+- Widget rendering uses the selected event's count convention and display style, and computes from `entry.date`.
+- Verification:
+  - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`, 9 `CountdownCalculatorTests` passed.
+  - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
+
+## 2026-07-03 Trash Recovery
+- Added `CountdownEvent.deletedAt` and helper methods for 7-day trash expiration.
+- Normal delete now moves events to trash instead of immediately deleting them from SwiftData.
+- Sidebar now shows a `回收站` section for recoverable deleted events, with context-menu restore and permanent-delete actions.
+- Trash detail view shows deletion time and remaining recovery days.
+- Manual `清空回收站` permanently deletes all currently recoverable trash events after confirmation.
+- Expired trash entries are purged automatically during app save/reload flow.
+- Widget snapshot generation excludes events with `deletedAt != nil`, so desktop widgets stop showing events moved to trash.
+- Verification:
+  - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`, 11 `CountdownCalculatorTests` passed.
+  - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
+
+## 2026-07-03 Sidebar Trash Interaction Refinement
+- Removed the global top-right `清空回收站` toolbar action.
+- Exposed `清空回收站` inside the sidebar `回收站` section and inside the trash detail action row.
+- Sidebar categories now use collapsible SwiftUI sections for `Widget 状态`, `事件`, and `回收站`.
+- Fixed Cmd+Backspace delete routing by using the current `selectedEventID` at action time instead of a captured detail event. This avoids deleting the fallback first event when selection state and detail rendering diverge.
+- Verification:
+  - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
+  - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`, 11 `CountdownCalculatorTests` passed.
+
 ## 2026-07-03 Widget Freshness Finding
 - Apple describes widgets as timeline-driven background extensions: the provider returns entries with dates, and the system displays each entry at the matching time.
 - Apple Calendar-style behavior is to precompute known future transitions in the timeline, e.g. next meeting, in-meeting, next event, rather than needing the containing app to stay open.
@@ -91,3 +123,66 @@
 - Whether MVP widget selects one featured event globally or each widget instance chooses an event via App Intent.
 - Whether persistence should use SwiftData directly in the App Group container or use SwiftData in app plus a compact shared snapshot for widgets.
 - Whether to include menu bar quick access in v1 or leave it for a later iteration.
+
+---
+
+# Notes: Daymark App Icon
+
+## Local Project Facts
+- Repository path: `/Users/liaohr/code/xcode/Daymark`
+- Existing app icon asset set: `Daymark/Assets.xcassets/AppIcon.appiconset`
+- Current `AppIcon.appiconset/Contents.json` has macOS slots for 16, 32, 128, 256, and 512 points at 1x/2x, but no PNG filenames yet.
+- Existing app code presents Daymark as a countdown/day-count event manager:
+  - App navigation title: `Daymark`
+  - Empty state SF Symbol: `calendar.badge.plus`
+  - Default event symbol: `calendar`
+  - Core labels: `还有`, `已过`, `就是今天`, `天`
+- `Daymark/ContentView.swift` has pre-existing uncommitted changes and is not part of this icon task.
+
+## Icon Direction
+- Use a macOS app icon concept centered on a rounded calendar page with a sunrise/day marker and a small countdown numeral.
+- Avoid literal in-image text that needs exact OCR rendering; use simple iconographic shapes so small sizes remain legible.
+- Target a clean, scalable, non-photorealistic 3D/illustration style suitable for app icon downscaling.
+
+## Generated Asset
+- Built-in image generation source:
+  `/Users/liaohr/.codex/generated_images/019f27e3-2634-71a2-8507-a5338bfd818a/ig_02c2d43e4034360a016a47a7056ed88191879e69b010504a60.png`
+- Workspace asset output:
+  `Daymark/Assets.xcassets/AppIcon.appiconset/daymark-icon-16.png`
+  `Daymark/Assets.xcassets/AppIcon.appiconset/daymark-icon-16@2x.png`
+  `Daymark/Assets.xcassets/AppIcon.appiconset/daymark-icon-32.png`
+  `Daymark/Assets.xcassets/AppIcon.appiconset/daymark-icon-32@2x.png`
+  `Daymark/Assets.xcassets/AppIcon.appiconset/daymark-icon-128.png`
+  `Daymark/Assets.xcassets/AppIcon.appiconset/daymark-icon-128@2x.png`
+  `Daymark/Assets.xcassets/AppIcon.appiconset/daymark-icon-256.png`
+  `Daymark/Assets.xcassets/AppIcon.appiconset/daymark-icon-256@2x.png`
+  `Daymark/Assets.xcassets/AppIcon.appiconset/daymark-icon-512.png`
+  `Daymark/Assets.xcassets/AppIcon.appiconset/daymark-icon-512@2x.png`
+- Dimensions verified with `sips -g pixelWidth -g pixelHeight`: 16, 32, 64, 128, 256, 512, and 1024 px outputs match their AppIcon slots.
+- `Daymark/Assets.xcassets/AppIcon.appiconset/Contents.json` validated with `python3 -m json.tool`.
+- Xcode build verification:
+  `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project Daymark.xcodeproj -scheme Daymark -configuration Debug -destination 'platform=macOS' -derivedDataPath /tmp/DaymarkDerivedData build`
+  Result: `** BUILD SUCCEEDED **`
+- Asset compilation evidence:
+  `/tmp/DaymarkDerivedData/Build/Products/Debug/Daymark.app/Contents/Resources/AppIcon.icns`
+  File type: `Mac OS X icon`, size `122755 bytes`.
+
+## 2026-07-03 Simplified Icon Revision
+- User requested a simpler concept: one calendar plus one stopwatch.
+- Built-in image generation source:
+  `/Users/liaohr/.codex/generated_images/019f27e3-2634-71a2-8507-a5338bfd818a/ig_05f1695175feff49016a47a81425a481919581f8d0006336de.png`
+- Replaced the existing `daymark-icon-*` PNG files in `Daymark/Assets.xcassets/AppIcon.appiconset/` using the same filenames, so `Contents.json` did not need another change.
+- Dimensions re-verified with `sips -g pixelWidth -g pixelHeight`: all 10 PNG files still match their AppIcon slots.
+- Xcode build verification after replacement:
+  `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project Daymark.xcodeproj -scheme Daymark -configuration Debug -destination 'platform=macOS' -derivedDataPath /tmp/DaymarkDerivedData build`
+  Result: `** BUILD SUCCEEDED **`
+
+## 2026-07-03 Blank Calendar Tick Revision
+- User requested an even simpler concept: a centered calendar page, blank inside except for one tick.
+- Built-in image generation source:
+  `/Users/liaohr/.codex/generated_images/019f27e3-2634-71a2-8507-a5338bfd818a/ig_0d40929141cc4646016a47aab4493c819182903fd0f45d1e6a.png`
+- Replaced the existing `daymark-icon-*` PNG files in `Daymark/Assets.xcassets/AppIcon.appiconset/` using the same filenames, so `Contents.json` did not need another change.
+- Dimensions re-verified with `sips -g pixelWidth -g pixelHeight`: all 10 PNG files still match their AppIcon slots.
+- Xcode build verification after replacement:
+  `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project Daymark.xcodeproj -scheme Daymark -configuration Debug -destination 'platform=macOS' -derivedDataPath /tmp/DaymarkDerivedData build`
+  Result: `** BUILD SUCCEEDED **`

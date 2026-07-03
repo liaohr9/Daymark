@@ -87,7 +87,6 @@ struct CountdownEventQuery: EntityQuery {
 struct DaymarkWidgetEntry: TimelineEntry {
     let date: Date
     let event: WidgetEventSnapshot?
-    let convention: DayCountConvention
 }
 
 struct DaymarkWidgetProvider: AppIntentTimelineProvider {
@@ -100,11 +99,12 @@ struct DaymarkWidgetProvider: AppIntentTimelineProvider {
                 title: "发布日",
                 targetDate: Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date(),
                 calendarMode: .startOfDay,
+                dayCountConvention: .zeroBased,
+                displayStyle: .days,
                 accentName: "blue",
                 symbolName: "calendar",
                 isArchived: false
-            ),
-            convention: .zeroBased
+            )
         )
     }
 
@@ -141,7 +141,7 @@ struct DaymarkWidgetProvider: AppIntentTimelineProvider {
             "entry resolved selectedEventID=\(selectedIDLog, privacy: .public) resolvedEventID=\(resolvedIDLog, privacy: .public) snapshotEvents=\(snapshot.events.count) activeEvents=\(snapshot.activeEvents.count)"
         )
 
-        return DaymarkWidgetEntry(date: Date(), event: event, convention: .zeroBased)
+        return DaymarkWidgetEntry(date: Date(), event: event)
     }
 }
 
@@ -159,10 +159,12 @@ struct DaymarkWidgetEntryView: View {
     }
 
     private func eventView(_ event: WidgetEventSnapshot) -> some View {
-        let status = CountdownCalculator.status(
+        let presentation = CountdownCalculator.presentation(
             for: event.targetDate,
+            now: entry.date,
             mode: event.calendarMode,
-            convention: entry.convention
+            convention: event.dayCountConvention,
+            displayStyle: event.displayStyle
         )
         let dateStyle = Date.FormatStyle(
             date: .abbreviated,
@@ -173,7 +175,7 @@ struct DaymarkWidgetEntryView: View {
             eventHeader(event)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-            countdownValue(status)
+            countdownValue(presentation)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
 
             targetDate(event, dateStyle: dateStyle)
@@ -182,7 +184,7 @@ struct DaymarkWidgetEntryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .containerBackground(.background, for: .widget)
         .widgetURL(URL(string: "daymark://event/\(event.id.uuidString)"))
-        .accessibilityLabel("\(event.title)，\(status.accessibilityText)")
+        .accessibilityLabel("\(event.title)，\(presentation.accessibilityText)")
     }
 
     private func eventHeader(_ event: WidgetEventSnapshot) -> some View {
@@ -197,27 +199,24 @@ struct DaymarkWidgetEntryView: View {
     }
 
     @ViewBuilder
-    private func countdownValue(_ status: CountdownStatus) -> some View {
-        if status == .today {
+    private func countdownValue(_ presentation: CountdownPresentation) -> some View {
+        if presentation.status == .today {
             Text("就是今天")
                 .font(.system(size: family == .systemSmall ? 28 : 38, weight: .semibold, design: .rounded))
                 .minimumScaleFactor(0.7)
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(widgetStatusLabel(status))
+                Text(widgetStatusLabel(presentation.status))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("\(status.dayCount)")
-                    .font(.system(size: family == .systemSmall ? 48 : 64, weight: .semibold, design: .rounded))
+                Text(presentation.valueText)
+                    .font(.system(size: family == .systemSmall ? 42 : 58, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(family == .systemSmall ? 0.4 : 0.6)
-                Text("天")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
+                    .minimumScaleFactor(family == .systemSmall ? 0.34 : 0.5)
             }
             .lineLimit(1)
-            .minimumScaleFactor(family == .systemSmall ? 0.4 : 0.6)
+            .minimumScaleFactor(family == .systemSmall ? 0.34 : 0.5)
             .allowsTightening(true)
             .frame(maxWidth: .infinity, alignment: .center)
         }

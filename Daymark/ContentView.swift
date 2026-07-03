@@ -13,42 +13,169 @@ struct ContentView: View {
     @Query(sort: \CountdownEvent.targetDate) private var events: [CountdownEvent]
 
     @AppStorage(DaymarkSharedConstants.defaultEventIDKey) private var defaultEventIDRawValue = ""
-    @AppStorage(DaymarkSharedConstants.dayCountConventionKey) private var conventionRawValue = DayCountConvention.zeroBased.rawValue
+    @AppStorage(DaymarkSharedConstants.dayCountConventionKey) private var defaultConventionRawValue = DayCountConvention.zeroBased.rawValue
 
     @State private var selectedEventID: UUID?
     @State private var showArchived = false
     @State private var widgetSnapshotError: String?
+    @State private var pendingDeleteEventIDs: [UUID] = []
+    @State private var isShowingDeleteConfirmation = false
+    @State private var pendingPermanentDeleteEventIDs: [UUID] = []
+    @State private var isShowingPermanentDeleteConfirmation = false
+    @SceneStorage("daymark.widgetStatusSectionExpanded") private var isWidgetStatusSectionExpanded = true
+    @SceneStorage("daymark.eventsSectionExpanded") private var isEventsSectionExpanded = true
+    @SceneStorage("daymark.trashSectionExpanded") private var isTrashSectionExpanded = true
 
-    private var dayCountConvention: DayCountConvention {
-        DayCountConvention(rawValue: conventionRawValue) ?? .zeroBased
+    private var defaultDayCountConvention: DayCountConvention {
+        DayCountConvention(rawValue: defaultConventionRawValue) ?? .zeroBased
+    }
+
+    private var activeEvents: [CountdownEvent] {
+        events.filter { !$0.isInTrash }
     }
 
     private var visibleEvents: [CountdownEvent] {
-        events.filter { showArchived || !$0.isArchived }
+        activeEvents.filter { showArchived || !$0.isArchived }
+    }
+
+    private var trashEvents: [CountdownEvent] {
+        events
+            .filter { event in
+                guard let deletedAt = event.deletedAt else { return false }
+                return !CountdownEvent.isTrashExpired(deletedAt: deletedAt)
+            }
+            .sorted { lhs, rhs in
+                (lhs.deletedAt ?? .distantPast) > (rhs.deletedAt ?? .distantPast)
+            }
     }
 
     private var selectedEvent: CountdownEvent? {
-        guard let selectedEventID else { return visibleEvents.first }
-        return visibleEvents.first { $0.id == selectedEventID } ?? visibleEvents.first
+        guard let selectedEventID else { return nil }
+        return visibleEvents.first { $0.id == selectedEventID }
+    }
+
+    private var selectedTrashEvent: CountdownEvent? {
+        guard let selectedEventID else { return nil }
+        return trashEvents.first { $0.id == selectedEventID }
+    }
+
+    private var pendingDeleteEvents: [CountdownEvent] {
+        pendingDeleteEventIDs.compactMap { id in
+            activeEvents.first { $0.id == id }
+        }
+    }
+
+    private var deleteConfirmationTitle: String {
+        if let event = pendingDeleteEvents.first, pendingDeleteEvents.count == 1 {
+            return "将“\(event.trimmedTitle)”移到回收站？"
+        }
+        return "将 \(pendingDeleteEvents.count) 个事件移到回收站？"
+    }
+
+    private var deleteConfirmationMessage: String {
+        "7 天内可以从回收站恢复。桌面小组件会立即移除此事件。"
+    }
+
+    private var pendingPermanentDeleteEvents: [CountdownEvent] {
+        pendingPermanentDeleteEventIDs.compactMap { id in
+            events.first { $0.id == id }
+        }
+    }
+
+    private var permanentDeleteConfirmationTitle: String {
+        if let event = pendingPermanentDeleteEvents.first, pendingPermanentDeleteEvents.count == 1 {
+            return "永久删除“\(event.trimmedTitle)”？"
+        }
+        return "永久删除 \(pendingPermanentDeleteEvents.count) 个事件？"
+    }
+
+    private var permanentDeleteConfirmationMessage: String {
+        "永久删除后不能恢复。"
     }
 
     var body: some View {
         NavigationSplitView {
             List(selection: $selectedEventID) {
                 if let widgetSnapshotError {
-                    Section("Widget 状态") {
+                    Section(isExpanded: $isWidgetStatusSectionExpanded) {
                         Label(widgetSnapshotError, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.orange)
                             .font(.caption)
+                    } header: {
+                        SidebarSectionHeader(
+                            title: "Widget 状态",
+                            isExpanded: $isWidgetStatusSectionExpanded
+                        )
                     }
                 }
 
-                Section("事件") {
+                Section(isExpanded: $isEventsSectionExpanded) {
                     ForEach(visibleEvents) { event in
-                        EventRowView(event: event, convention: dayCountConvention)
+                        EventRowView(event: event)
                             .tag(event.id)
+                            .contextMenu {
+                                Button {
+                                    selectedEventID = event.id
+                                    defaultEventIDRawValue = event.id.uuidString
+                                    saveAndReloadWidgets()
+                                } label: {
+                                    Label("设为默认 Widget 事件", systemImage: "star")
+                                }
+                                .disabled(defaultEventIDRawValue == event.id.uuidString)
+
+                                Divider()
+
+                                Button(role: .destructive) {
+                                    requestDelete(event)
+                                } label: {
+                                    Label("删除", systemImage: "trash")
+                                }
+                            }
                     }
                     .onDelete(perform: deleteEvents)
+                } header: {
+                    SidebarSectionHeader(
+                        title: "事件",
+                        isExpanded: $isEventsSectionExpanded
+                    )
+                }
+
+                Section(isExpanded: $isTrashSectionExpanded) {
+                    if trashEvents.isEmpty {
+                        Label("回收站为空", systemImage: "trash")
+                            .foregroundStyle(.secondary)
+                            .font(.caption)
+                    } else {
+                        ForEach(trashEvents) { event in
+                            TrashEventRowView(event: event)
+                                .tag(event.id)
+                                .contextMenu {
+                                    Button {
+                                        restoreEvent(event)
+                                    } label: {
+                                        Label("恢复", systemImage: "arrow.uturn.backward")
+                                    }
+
+                                    Divider()
+
+                                    Button(role: .destructive) {
+                                        requestPermanentDelete(event)
+                                    } label: {
+                                        Label("永久删除", systemImage: "trash.slash")
+                                    }
+                                }
+                        }
+
+                        Button(role: .destructive, action: requestEmptyTrash) {
+                            Label("清空回收站", systemImage: "trash.slash")
+                        }
+                        .help("永久删除回收站中的事件")
+                    }
+                } header: {
+                    SidebarSectionHeader(
+                        title: "回收站",
+                        isExpanded: $isTrashSectionExpanded
+                    )
                 }
             }
             .listStyle(.sidebar)
@@ -59,11 +186,6 @@ struct ContentView: View {
                         Label("显示归档", systemImage: "archivebox")
                     }
                     .toggleStyle(.button)
-
-                    Button(action: addEvent) {
-                        Label("新增事件", systemImage: "plus")
-                    }
-                    .keyboardShortcut("n", modifiers: .command)
                 }
             }
         } detail: {
@@ -71,7 +193,6 @@ struct ContentView: View {
                 EventDetailView(
                     event: selectedEvent,
                     isDefaultEvent: selectedEvent.id.uuidString == defaultEventIDRawValue,
-                    convention: dayCountConvention,
                     onSetDefault: {
                         defaultEventIDRawValue = selectedEvent.id.uuidString
                         saveAndReloadWidgets()
@@ -79,8 +200,21 @@ struct ContentView: View {
                     onChanged: {
                         saveAndReloadWidgets()
                     },
-                    onDelete: {
-                        deleteEvent(selectedEvent)
+                    onAdd: {
+                        addEvent()
+                    },
+                    onRequestDelete: {
+                        requestDeleteSelection()
+                    }
+                )
+            } else if let selectedTrashEvent {
+                TrashEventDetailView(
+                    event: selectedTrashEvent,
+                    onRestore: {
+                        restoreSelection()
+                    },
+                    onPermanentDelete: {
+                        requestPermanentDeleteSelection()
                     }
                 )
             } else {
@@ -89,23 +223,59 @@ struct ContentView: View {
                     systemImage: "calendar.badge.plus",
                     description: Text("点击工具栏里的加号创建第一个倒计日。")
                 )
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(action: addEvent) {
+                            Label("新增事件", systemImage: "plus")
+                        }
+                        .keyboardShortcut("n", modifiers: .command)
+                    }
+                }
             }
+        }
+        .alert(deleteConfirmationTitle, isPresented: $isShowingDeleteConfirmation) {
+            Button("移到回收站", role: .destructive) {
+                confirmPendingDelete()
+            }
+            .keyboardShortcut(.defaultAction)
+            Button("取消", role: .cancel) {
+                pendingDeleteEventIDs.removeAll()
+            }
+            .keyboardShortcut(.cancelAction)
+        } message: {
+            Text(deleteConfirmationMessage)
+        }
+        .alert(permanentDeleteConfirmationTitle, isPresented: $isShowingPermanentDeleteConfirmation) {
+            Button("永久删除", role: .destructive) {
+                confirmPendingPermanentDelete()
+            }
+            .keyboardShortcut(.defaultAction)
+            Button("取消", role: .cancel) {
+                pendingPermanentDeleteEventIDs.removeAll()
+            }
+            .keyboardShortcut(.cancelAction)
+        } message: {
+            Text(permanentDeleteConfirmationMessage)
         }
         .onAppear {
             if selectedEventID == nil {
-                selectedEventID = visibleEvents.first?.id
+                selectedEventID = visibleEvents.first?.id ?? trashEvents.first?.id
             }
             let selectedID = selectedEventID?.uuidString ?? "nil"
             contentLogger.info(
-                "onAppear events=\(events.count) visibleEvents=\(visibleEvents.count) selectedEventID=\(selectedID, privacy: .public) defaultEventID=\(defaultEventIDRawValue, privacy: .public)"
+                "onAppear events=\(events.count) activeEvents=\(activeEvents.count) visibleEvents=\(visibleEvents.count) trashEvents=\(trashEvents.count) selectedEventID=\(selectedID, privacy: .public) defaultEventID=\(defaultEventIDRawValue, privacy: .public)"
             )
-            saveWidgetSnapshot()
+            saveAndReloadWidgets()
         }
     }
 
     private func addEvent() {
         let target = Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
-        let event = CountdownEvent(title: "新事件", targetDate: target)
+        let event = CountdownEvent(
+            title: "新事件",
+            targetDate: target,
+            dayCountConvention: defaultDayCountConvention
+        )
         modelContext.insert(event)
         selectedEventID = event.id
 
@@ -121,28 +291,158 @@ struct ContentView: View {
 
     private func deleteEvents(offsets: IndexSet) {
         let targets = offsets.map { visibleEvents[$0] }
-        targets.forEach(deleteEvent)
+        requestDelete(targets)
     }
 
-    private func deleteEvent(_ event: CountdownEvent) {
-        if selectedEventID == event.id {
-            selectedEventID = visibleEvents.first { $0.id != event.id }?.id
+    private func requestDelete(_ event: CountdownEvent) {
+        requestDelete([event])
+    }
+
+    private func requestDeleteSelection() {
+        guard let selectedEventID,
+              let event = activeEvents.first(where: { $0.id == selectedEventID }) else {
+            let selectedID = selectedEventID?.uuidString ?? "nil"
+            contentLogger.info(
+                "delete selection ignored selectedEventID=\(selectedID, privacy: .public)"
+            )
+            return
         }
 
-        if defaultEventIDRawValue == event.id.uuidString {
+        requestDelete(event)
+    }
+
+    private func requestDelete(_ events: [CountdownEvent]) {
+        let ids = events.map(\.id)
+        guard !ids.isEmpty else { return }
+        pendingDeleteEventIDs = ids
+        isShowingDeleteConfirmation = true
+        contentLogger.info(
+            "delete confirmation requested count=\(ids.count)"
+        )
+    }
+
+    private func confirmPendingDelete() {
+        let targets = pendingDeleteEvents
+        pendingDeleteEventIDs.removeAll()
+        isShowingDeleteConfirmation = false
+        contentLogger.info(
+            "move to trash confirmation accepted count=\(targets.count)"
+        )
+        moveEventsToTrash(targets)
+    }
+
+    private func moveEventsToTrash(_ events: [CountdownEvent]) {
+        let targetIDs = Set(events.map(\.id))
+        let deletedAt = Date()
+
+        if let currentSelectionID = selectedEventID, targetIDs.contains(currentSelectionID) {
+            selectedEventID = visibleEvents.first { !targetIDs.contains($0.id) }?.id
+        }
+
+        if let defaultEventID = UUID(uuidString: defaultEventIDRawValue), targetIDs.contains(defaultEventID) {
             defaultEventIDRawValue = ""
         }
 
+        for event in events {
+            event.deletedAt = deletedAt
+            event.updatedAt = deletedAt
+            contentLogger.info(
+                "moveEventToTrash eventID=\(event.id.uuidString, privacy: .public) deletedAt=\(deletedAt, privacy: .public)"
+            )
+        }
+
+        saveAndReloadWidgets()
+    }
+
+    private func restoreEvent(_ event: CountdownEvent) {
+        event.deletedAt = nil
+        event.updatedAt = Date()
+        selectedEventID = event.id
         contentLogger.info(
-            "deleteEvent eventID=\(event.id.uuidString, privacy: .public) remainingQueryEventsBeforeSave=\(events.count) defaultEventID=\(defaultEventIDRawValue, privacy: .public)"
+            "restoreEvent eventID=\(event.id.uuidString, privacy: .public)"
         )
-        modelContext.delete(event)
+        saveAndReloadWidgets()
+    }
+
+    private func restoreSelection() {
+        guard let selectedEventID,
+              let event = trashEvents.first(where: { $0.id == selectedEventID }) else {
+            let selectedID = selectedEventID?.uuidString ?? "nil"
+            contentLogger.info(
+                "restore selection ignored selectedEventID=\(selectedID, privacy: .public)"
+            )
+            return
+        }
+
+        restoreEvent(event)
+    }
+
+    private func requestPermanentDelete(_ event: CountdownEvent) {
+        requestPermanentDelete([event])
+    }
+
+    private func requestPermanentDeleteSelection() {
+        guard let selectedEventID,
+              let event = trashEvents.first(where: { $0.id == selectedEventID }) else {
+            let selectedID = selectedEventID?.uuidString ?? "nil"
+            contentLogger.info(
+                "permanent delete selection ignored selectedEventID=\(selectedID, privacy: .public)"
+            )
+            return
+        }
+
+        requestPermanentDelete(event)
+    }
+
+    private func requestPermanentDelete(_ events: [CountdownEvent]) {
+        let ids = events.map(\.id)
+        guard !ids.isEmpty else { return }
+        pendingPermanentDeleteEventIDs = ids
+        isShowingPermanentDeleteConfirmation = true
+        contentLogger.info(
+            "permanent delete confirmation requested count=\(ids.count)"
+        )
+    }
+
+    private func requestEmptyTrash() {
+        requestPermanentDelete(trashEvents)
+    }
+
+    private func confirmPendingPermanentDelete() {
+        let targets = pendingPermanentDeleteEvents
+        pendingPermanentDeleteEventIDs.removeAll()
+        isShowingPermanentDeleteConfirmation = false
+        contentLogger.info(
+            "permanent delete confirmation accepted count=\(targets.count)"
+        )
+        permanentlyDelete(targets)
+    }
+
+    private func permanentlyDelete(_ events: [CountdownEvent]) {
+        let targetIDs = Set(events.map(\.id))
+        if let currentSelectionID = selectedEventID, targetIDs.contains(currentSelectionID) {
+            selectedEventID = visibleEvents.first { !targetIDs.contains($0.id) }?.id
+                ?? trashEvents.first { !targetIDs.contains($0.id) }?.id
+        }
+
+        if let defaultEventID = UUID(uuidString: defaultEventIDRawValue), targetIDs.contains(defaultEventID) {
+            defaultEventIDRawValue = ""
+        }
+
+        for event in events {
+            contentLogger.info(
+                "permanentlyDeleteEvent eventID=\(event.id.uuidString, privacy: .public)"
+            )
+            modelContext.delete(event)
+        }
+
         saveAndReloadWidgets()
     }
 
     private func saveAndReloadWidgets(including additionalEvents: [CountdownEvent] = []) {
+        let purgedCount = purgeExpiredTrash()
         contentLogger.info(
-            "saveAndReloadWidgets start queryEvents=\(events.count) visibleEvents=\(visibleEvents.count) additionalEvents=\(additionalEvents.count)"
+            "saveAndReloadWidgets start queryEvents=\(events.count) activeEvents=\(activeEvents.count) visibleEvents=\(visibleEvents.count) trashEvents=\(trashEvents.count) additionalEvents=\(additionalEvents.count) purgedTrashEvents=\(purgedCount)"
         )
         do {
             try modelContext.save()
@@ -162,6 +462,7 @@ struct ContentView: View {
     private func saveWidgetSnapshot(including additionalEvents: [CountdownEvent] = []) {
         let defaultEventID = UUID(uuidString: defaultEventIDRawValue)
         let snapshotEvents = mergedSnapshotEvents(including: additionalEvents)
+            .filter { !$0.isInTrash }
         let defaultIDLog = defaultEventID?.uuidString ?? "nil"
         contentLogger.info(
             "saveWidgetSnapshot preparing queryEvents=\(events.count) additionalEvents=\(additionalEvents.count) snapshotEvents=\(snapshotEvents.count) defaultEventID=\(defaultIDLog, privacy: .public)"
@@ -192,17 +493,39 @@ struct ContentView: View {
         }
         return merged
     }
+
+    @discardableResult
+    private func purgeExpiredTrash(now: Date = Date()) -> Int {
+        let expiredEvents = events.filter { event in
+            guard let deletedAt = event.deletedAt else { return false }
+            return CountdownEvent.isTrashExpired(deletedAt: deletedAt, now: now)
+        }
+        guard !expiredEvents.isEmpty else { return 0 }
+
+        contentLogger.info("purgeExpiredTrash count=\(expiredEvents.count)")
+        for event in expiredEvents {
+            if selectedEventID == event.id {
+                selectedEventID = visibleEvents.first { $0.id != event.id }?.id
+            }
+            if defaultEventIDRawValue == event.id.uuidString {
+                defaultEventIDRawValue = ""
+            }
+            modelContext.delete(event)
+        }
+
+        return expiredEvents.count
+    }
 }
 
 private struct EventRowView: View {
     let event: CountdownEvent
-    let convention: DayCountConvention
 
-    private var status: CountdownStatus {
-        CountdownCalculator.status(
+    private var presentation: CountdownPresentation {
+        CountdownCalculator.presentation(
             for: event.targetDate,
             mode: event.calendarMode,
-            convention: convention
+            convention: event.dayCountConvention,
+            displayStyle: event.displayStyle
         )
     }
 
@@ -211,7 +534,7 @@ private struct EventRowView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(event.trimmedTitle)
                     .lineLimit(1)
-                Text(CountdownCalculator.statusText(for: status))
+                Text(presentation.statusText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -220,24 +543,176 @@ private struct EventRowView: View {
                 .foregroundStyle(.tint)
         }
         .opacity(event.isArchived ? 0.55 : 1)
-        .accessibilityLabel("\(event.trimmedTitle)，\(status.accessibilityText)")
+        .accessibilityLabel("\(event.trimmedTitle)，\(presentation.accessibilityText)")
+    }
+}
+
+private struct SidebarSectionHeader: View {
+    let title: String
+    @Binding var isExpanded: Bool
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                isExpanded.toggle()
+            }
+        }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(isExpanded ? "已展开" : "已收起")
+    }
+}
+
+private struct TrashEventRowView: View {
+    let event: CountdownEvent
+
+    private var deletedAt: Date {
+        event.deletedAt ?? Date()
+    }
+
+    private var daysRemaining: Int {
+        CountdownEvent.trashDaysRemaining(deletedAt: deletedAt)
+    }
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(event.trimmedTitle)
+                    .lineLimit(1)
+                Text("还可恢复 \(daysRemaining) 天")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: "trash")
+                .foregroundStyle(.secondary)
+        }
+        .opacity(0.75)
+        .accessibilityLabel("\(event.trimmedTitle)，回收站，还可恢复 \(daysRemaining) 天")
+    }
+}
+
+private struct EventSymbolOption: Identifiable {
+    let symbolName: String
+    let displayName: String
+
+    var id: String { symbolName }
+
+    static let defaults: [EventSymbolOption] = [
+        .init(symbolName: "calendar", displayName: "日历"),
+        .init(symbolName: "heart", displayName: "纪念日"),
+        .init(symbolName: "star", displayName: "重要"),
+        .init(symbolName: "flag", displayName: "目标"),
+        .init(symbolName: "gift", displayName: "礼物"),
+        .init(symbolName: "airplane", displayName: "旅行"),
+        .init(symbolName: "briefcase", displayName: "工作"),
+        .init(symbolName: "graduationcap", displayName: "学习"),
+        .init(symbolName: "house", displayName: "家庭"),
+        .init(symbolName: "book", displayName: "阅读"),
+        .init(symbolName: "bell", displayName: "提醒"),
+        .init(symbolName: "clock", displayName: "时间")
+    ]
+
+    static func options(including currentSymbolName: String) -> [EventSymbolOption] {
+        let trimmedSymbolName = currentSymbolName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedSymbolName.isEmpty else { return defaults }
+        guard !defaults.contains(where: { $0.symbolName == trimmedSymbolName }) else { return defaults }
+
+        return [.init(symbolName: trimmedSymbolName, displayName: "当前图标")] + defaults
+    }
+}
+
+private struct TrashEventDetailView: View {
+    let event: CountdownEvent
+    let onRestore: () -> Void
+    let onPermanentDelete: () -> Void
+
+    private var deletedAt: Date {
+        event.deletedAt ?? Date()
+    }
+
+    private var daysRemaining: Int {
+        CountdownEvent.trashDaysRemaining(deletedAt: deletedAt)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("已在回收站", systemImage: "trash")
+                        .font(.title3.weight(.medium))
+                        .foregroundStyle(.secondary)
+
+                    Text(event.trimmedTitle)
+                        .font(.largeTitle.weight(.semibold))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+
+                    Text("还可恢复 \(daysRemaining) 天")
+                        .font(.title3)
+                        .foregroundStyle(.primary)
+
+                    Text("删除于 \(deletedAt, format: Date.FormatStyle(date: .abbreviated, time: .shortened))。超过 \(CountdownEvent.trashRetentionDays) 天后会自动永久删除。")
+                        .foregroundStyle(.secondary)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+
+                HStack {
+                    Button(action: onRestore) {
+                        Label("恢复", systemImage: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(.borderedProminent)
+
+                    Button(role: .destructive, action: onPermanentDelete) {
+                        Label("永久删除", systemImage: "trash.slash")
+                    }
+                }
+            }
+            .padding(28)
+            .frame(maxWidth: 720, alignment: .leading)
+        }
+        .navigationTitle(event.trimmedTitle)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button(action: onRestore) {
+                    Label("恢复", systemImage: "arrow.uturn.backward")
+                }
+
+                Button(role: .destructive, action: onPermanentDelete) {
+                    Label("永久删除", systemImage: "trash.slash")
+                }
+                .keyboardShortcut(.delete, modifiers: .command)
+                .help("永久删除回收站中的选中事件")
+            }
+        }
     }
 }
 
 private struct EventDetailView: View {
     let event: CountdownEvent
     let isDefaultEvent: Bool
-    let convention: DayCountConvention
     let onSetDefault: () -> Void
     let onChanged: () -> Void
-    let onDelete: () -> Void
+    let onAdd: () -> Void
+    let onRequestDelete: () -> Void
 
-    private var status: CountdownStatus {
-        CountdownCalculator.status(
+    private var presentation: CountdownPresentation {
+        CountdownCalculator.presentation(
             for: event.targetDate,
             mode: event.calendarMode,
-            convention: convention
+            convention: event.dayCountConvention,
+            displayStyle: event.displayStyle
         )
+    }
+
+    private var symbolOptions: [EventSymbolOption] {
+        EventSymbolOption.options(including: event.symbolName)
     }
 
     var body: some View {
@@ -251,15 +726,22 @@ private struct EventDetailView: View {
         }
         .navigationTitle(event.trimmedTitle)
         .toolbar {
-            ToolbarItemGroup {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button(action: onAdd) {
+                    Label("新增事件", systemImage: "plus")
+                }
+                .keyboardShortcut("n", modifiers: .command)
+
                 Button(action: onSetDefault) {
                     Label(isDefaultEvent ? "默认 Widget 事件" : "设为默认", systemImage: isDefaultEvent ? "star.fill" : "star")
                 }
                 .disabled(isDefaultEvent)
 
-                Button(role: .destructive, action: onDelete) {
+                Button(role: .destructive, action: onRequestDelete) {
                     Label("删除", systemImage: "trash")
                 }
+                .keyboardShortcut(.delete, modifiers: .command)
+                .help("删除选中事件")
             }
         }
     }
@@ -267,17 +749,16 @@ private struct EventDetailView: View {
     private var preview: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(status.label)
+                Text(presentation.status.label)
                     .font(.title3)
                     .foregroundStyle(.secondary)
 
-                if status != .today {
-                    Text("\(status.dayCount)")
-                        .font(.system(size: 72, weight: .semibold, design: .rounded))
+                if presentation.status != .today {
+                    Text(presentation.valueText)
+                        .font(.system(size: 58, weight: .semibold, design: .rounded))
                         .monospacedDigit()
-                    Text("天")
-                        .font(.title)
-                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.45)
                 }
             }
 
@@ -314,7 +795,26 @@ private struct EventDetailView: View {
                 }
             }
 
-            TextField("SF Symbol", text: binding(\.symbolName))
+            Picker("第一天", selection: binding(\.dayCountConvention)) {
+                ForEach(DayCountConvention.allCases) { convention in
+                    Text(convention.displayName).tag(convention)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            Picker("显示形式", selection: binding(\.displayStyle)) {
+                ForEach(CountdownDisplayStyle.allCases) { style in
+                    Text(style.displayName).tag(style)
+                }
+            }
+
+            Picker("图标", selection: binding(\.symbolName)) {
+                ForEach(symbolOptions) { option in
+                    Label(option.displayName, systemImage: option.symbolName)
+                        .tag(option.symbolName)
+                }
+            }
+            .pickerStyle(.menu)
 
             Toggle("归档此事件", isOn: binding(\.isArchived))
         }
