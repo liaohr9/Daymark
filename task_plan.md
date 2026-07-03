@@ -152,3 +152,27 @@ Add per-event local notifications so Daymark can remind users daily, weekly, or 
 
 ## Status
 **Complete locally, PR blocked by repository setup** - Build and `DaymarkTests` passed; implementation is committed on `codex/add-event-notifications`, but push/PR needs a configured remote or GitHub CLI.
+
+---
+
+# Task Plan: Widget Timeline Freshness
+
+## Goal
+Make the desktop widget update day counts from precomputed daily timeline entries instead of depending on the main app being open around midnight.
+
+## Phases
+- [x] Phase 1: Inspect current widget provider and tests.
+- [x] Phase 2: Add a shared daily timeline date generator.
+- [x] Phase 3: Update `DaymarkWidgetProvider.timeline` to return multiple future entries.
+- [x] Phase 4: Add focused tests for daily timeline dates.
+- [x] Phase 5: Run command-line tests/build and commit.
+
+## Decisions Made
+- Generate `Date()` plus 60 future local `00:01` entries; day-count transitions are calendar-day based, so one entry after midnight is enough.
+- Keep app-triggered `WidgetCenter.shared.reloadAllTimelines()` for user edits, but reduce dependence on foreground app runtime for normal daily changes.
+
+## Errors Encountered
+- Running build and tests in parallel against the same `/tmp/DaymarkDerivedData` caused the unit-test host to be killed before establishing a connection. Rerunning `DaymarkTests` by itself passed.
+
+## Status
+**Complete** - Widget now precomputes daily timeline entries; Debug build and `DaymarkTests` passed.

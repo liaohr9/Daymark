@@ -121,18 +121,32 @@ struct DaymarkWidgetProvider: AppIntentTimelineProvider {
         widgetTimelineLogger.info(
             "timeline requested selectedEventID=\(selectedEventID, privacy: .public)"
         )
-        let entry = entry(for: configuration)
-        let nextRefresh = Calendar.current.nextDate(
-            after: Date(),
-            matching: DateComponents(hour: 0, minute: 1),
-            matchingPolicy: .nextTime
-        ) ?? Date().addingTimeInterval(60 * 60)
+        let snapshot = WidgetSnapshotStore.shared.loadSnapshot()
+        let event = resolvedEvent(for: configuration, in: snapshot)
+        let entryDates = WidgetTimelineSchedule.dailyEntryDates()
+        let entries = entryDates.map { date in
+            DaymarkWidgetEntry(date: date, event: event)
+        }
+        let firstEntryDate = entries.first?.date.description ?? "nil"
+        let lastEntryDate = entries.last?.date.description ?? "nil"
+        widgetTimelineLogger.info(
+            "timeline built entries=\(entries.count) firstEntryDate=\(firstEntryDate, privacy: .public) lastEntryDate=\(lastEntryDate, privacy: .public)"
+        )
 
-        return Timeline(entries: [entry], policy: .after(nextRefresh))
+        return Timeline(entries: entries, policy: .atEnd)
     }
 
     private func entry(for configuration: EventSelectionIntent) -> DaymarkWidgetEntry {
         let snapshot = WidgetSnapshotStore.shared.loadSnapshot()
+        let event = resolvedEvent(for: configuration, in: snapshot)
+
+        return DaymarkWidgetEntry(date: Date(), event: event)
+    }
+
+    private func resolvedEvent(
+        for configuration: EventSelectionIntent,
+        in snapshot: WidgetSnapshot
+    ) -> WidgetEventSnapshot? {
         let selectedEventID = configuration.event?.uuid
         let event = snapshot.event(matching: selectedEventID)
         let selectedIDLog = selectedEventID?.uuidString ?? "nil"
@@ -141,7 +155,7 @@ struct DaymarkWidgetProvider: AppIntentTimelineProvider {
             "entry resolved selectedEventID=\(selectedIDLog, privacy: .public) resolvedEventID=\(resolvedIDLog, privacy: .public) snapshotEvents=\(snapshot.events.count) activeEvents=\(snapshot.activeEvents.count)"
         )
 
-        return DaymarkWidgetEntry(date: Date(), event: event)
+        return event
     }
 }
 

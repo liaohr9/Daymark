@@ -143,6 +143,25 @@
   - `git push -u origin codex/add-event-notifications` failed: `origin` is not configured.
   - `gh pr create --fill --base main --head codex/add-event-notifications` failed: `gh` is not installed.
 
+## 2026-07-04 Widget Timeline Freshness
+- Current widget implementation before this pass:
+  - `DaymarkWidgetProvider.timeline` returns a single entry.
+  - It asks WidgetKit for another reload with `.after(nextRefresh)` at the next local `00:01`.
+  - `DaymarkWidgetEntryView` already computes countdown values with `entry.date`, so multi-entry timelines can reuse the current rendering path.
+- Implementation target:
+  - Add a small shared helper that returns `[now] + next 60 local `00:01` dates.
+  - Use those dates to build `DaymarkWidgetEntry` values from one snapshot read.
+  - Add unit tests for count, first entry, next refresh date, and zero-day behavior.
+- Implementation result:
+  - Added `WidgetTimelineSchedule.dailyEntryDates(...)`.
+  - `DaymarkWidgetProvider.timeline` now reads the snapshot once, resolves the configured event once, and returns 61 entries by default.
+  - Timeline policy changed from `.after(nextRefresh)` with one entry to `.atEnd` after the generated entries.
+- Verification:
+  - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
+  - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
+- Error note:
+  - Running build and tests in parallel with the same derived data path killed the unit-test host before it could connect. Sequential test rerun passed.
+
 ---
 
 # Notes: Daymark App Icon
