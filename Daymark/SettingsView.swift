@@ -4,6 +4,9 @@ import UserNotifications
 struct SettingsView: View {
     @AppStorage(DaymarkSharedConstants.dayCountConventionKey) private var conventionRawValue = DayCountConvention.zeroBased.rawValue
     @State private var notificationAuthorizationStatus: UNAuthorizationStatus?
+    @State private var testNotificationMessage: String?
+    @State private var isSchedulingTestNotification = false
+    @State private var isDeveloperTestingExpanded = false
 
     var body: some View {
         Form {
@@ -34,6 +37,21 @@ struct SettingsView: View {
                 Text("启用事件通知后，Daymark 会使用 macOS 本地通知在指定时间提醒。若权限被拒绝，需要在系统设置里重新开启。")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+
+                DisclosureGroup("开发者测试", isExpanded: $isDeveloperTestingExpanded) {
+                    Button {
+                        scheduleTestNotification()
+                    } label: {
+                        Label("1 分钟后测试通知", systemImage: "bell.badge")
+                    }
+                    .disabled(isSchedulingTestNotification)
+
+                    if let testNotificationMessage {
+                        Text(testNotificationMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
         }
         .formStyle(.grouped)
@@ -85,6 +103,17 @@ struct SettingsView: View {
     private func refreshNotificationAuthorizationStatus() {
         DaymarkNotificationScheduler.shared.authorizationStatus { status in
             notificationAuthorizationStatus = status
+        }
+    }
+
+    private func scheduleTestNotification() {
+        isSchedulingTestNotification = true
+        testNotificationMessage = "正在安排测试通知..."
+
+        DaymarkNotificationScheduler.shared.scheduleOneMinuteTestNotification { _, message in
+            isSchedulingTestNotification = false
+            testNotificationMessage = message
+            refreshNotificationAuthorizationStatus()
         }
     }
 }

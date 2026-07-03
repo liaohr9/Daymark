@@ -68,6 +68,7 @@ struct DaymarkNotificationSchedule: Equatable {
 
 final class DaymarkNotificationScheduler {
     static let shared = DaymarkNotificationScheduler()
+    static let testNotificationIdentifier = "daymark.test.one-minute"
 
     private let center: UNUserNotificationCenter
 
@@ -146,6 +147,37 @@ final class DaymarkNotificationScheduler {
         )
     }
 
+    func scheduleOneMinuteTestNotification(completion: ((Bool, String) -> Void)? = nil) {
+        notificationLogger.info("scheduleOneMinuteTestNotification start")
+
+        center.getNotificationSettings { [weak self] settings in
+            guard let self else { return }
+
+            switch settings.authorizationStatus {
+            case .authorized, .provisional:
+                self.addOneMinuteTestNotification(completion: completion)
+            case .notDetermined:
+                self.requestAuthorization { granted in
+                    guard granted else {
+                        completion?(false, "通知权限未允许，测试通知没有安排。")
+                        return
+                    }
+                    self.addOneMinuteTestNotification(completion: completion)
+                }
+            case .denied:
+                notificationLogger.info("scheduleOneMinuteTestNotification skipped notificationsDenied")
+                DispatchQueue.main.async {
+                    completion?(false, "通知权限已被拒绝，请先在系统设置里允许 Daymark 通知。")
+                }
+            @unknown default:
+                notificationLogger.info("scheduleOneMinuteTestNotification skipped unknownAuthorizationStatus")
+                DispatchQueue.main.async {
+                    completion?(false, "通知权限状态未知，测试通知没有安排。")
+                }
+            }
+        }
+    }
+
     static func schedules(for events: [CountdownEvent]) -> [DaymarkNotificationSchedule] {
         events.compactMap { event in
             guard event.notificationEnabled,
@@ -155,6 +187,36 @@ final class DaymarkNotificationScheduler {
             }
 
             return DaymarkNotificationSchedule(event: event)
+        }
+    }
+
+    private func addOneMinuteTestNotification(completion: ((Bool, String) -> Void)? = nil) {
+        center.removePendingNotificationRequests(withIdentifiers: [Self.testNotificationIdentifier])
+
+        let content = UNMutableNotificationContent()
+        content.title = "Daymark 测试通知"
+        content.body = "如果你看到这条通知，分钟级本地通知可以正常投递。"
+        content.sound = .default
+
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 60, repeats: false)
+        let request = UNNotificationRequest(
+            identifier: Self.testNotificationIdentifier,
+            content: content,
+            trigger: trigger
+        )
+
+        center.add(request) { error in
+            DispatchQueue.main.async {
+                if let error {
+                    notificationLogger.error(
+                        "addOneMinuteTestNotification failed error=\(String(describing: error), privacy: .public)"
+                    )
+                    completion?(false, "测试通知安排失败：\(error.localizedDescription)")
+                } else {
+                    notificationLogger.info("addOneMinuteTestNotification success delaySeconds=60")
+                    completion?(true, "已安排 1 分钟后的测试通知。")
+                }
+            }
         }
     }
 
