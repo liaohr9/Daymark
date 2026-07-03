@@ -228,3 +228,27 @@ Add optional one-time target-date reminders for events so users can be notified 
 
 ## Status
 **Complete** - Event target reminders are implemented; Debug build and `DaymarkTests` passed.
+
+---
+
+# Task Plan: Widget Preview UI
+
+## Goal
+Replace the event detail preview with a closer simulation of the actual desktop widget UI.
+
+## Phases
+- [x] Phase 1: Confirm current git state and latest commit.
+- [x] Phase 2: Inspect existing event detail preview and widget rendering.
+- [x] Phase 3: Add app-side small and medium widget preview cards.
+- [x] Phase 4: Run command-line build/tests and commit.
+
+## Decisions Made
+- Keep this as an app-side preview only; do not change the WidgetKit extension runtime behavior.
+- Show both small and medium previews so the detail page reflects the two widget sizes the user has been tuning.
+- Reuse the same countdown calculation, title, icon, target-date formatting, and status labels as the widget layout.
+
+## Errors Encountered
+- First patch attempt used `/Users/liaohr/code/xcode/Daymark/ContentView.swift`; corrected to `/Users/liaohr/code/xcode/Daymark/Daymark/ContentView.swift`.
+
+## Status
+**Complete** - Event detail now shows small and medium widget-style previews; Debug build and `DaymarkTests` passed.

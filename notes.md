@@ -200,6 +200,21 @@
   - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
   - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
 
+## 2026-07-04 Widget Preview UI
+- Current detail preview before this pass:
+  - `EventDetailView.preview` rendered a custom wide card, separate from the actual widget layout.
+  - The widget extension renders header at top-left, countdown value centered, and target date at the bottom.
+- Implementation target:
+  - Replace the wide card with app-side previews that simulate real desktop widget composition.
+  - Show small and medium sizes together so edits can be judged against both widget layouts.
+- Implementation result:
+  - Added `EventWidgetPreviewGallery`, `EventWidgetPreviewFamily`, and `EventWidgetPreviewCard` in `Daymark/ContentView.swift`.
+  - The preview now uses the event icon, title, target date, display style, day-count convention, and widget-style past label `已`.
+  - The gallery uses `ViewThatFits` to fall back from horizontal previews to a vertical stack if the detail pane is narrow.
+- Verification:
+  - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
+  - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
+
 ---
 
 # Notes: Daymark App Icon
