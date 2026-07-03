@@ -111,17 +111,21 @@ struct ContentView: View {
 
                 Section(isExpanded: $isEventsSectionExpanded) {
                     ForEach(visibleEvents) { event in
-                        EventRowView(event: event)
+                        EventRowView(
+                            event: event,
+                            isDefaultEvent: event.id.uuidString == defaultEventIDRawValue
+                        )
                             .tag(event.id)
                             .contextMenu {
                                 Button {
                                     selectedEventID = event.id
-                                    defaultEventIDRawValue = event.id.uuidString
-                                    saveAndReloadWidgets()
+                                    toggleDefaultEvent(event)
                                 } label: {
-                                    Label("设为默认 Widget 事件", systemImage: "star")
+                                    Label(
+                                        event.id.uuidString == defaultEventIDRawValue ? "取消默认 Widget 事件" : "设为默认 Widget 事件",
+                                        systemImage: event.id.uuidString == defaultEventIDRawValue ? "star.slash" : "star"
+                                    )
                                 }
-                                .disabled(defaultEventIDRawValue == event.id.uuidString)
 
                                 Divider()
 
@@ -193,9 +197,8 @@ struct ContentView: View {
                 EventDetailView(
                     event: selectedEvent,
                     isDefaultEvent: selectedEvent.id.uuidString == defaultEventIDRawValue,
-                    onSetDefault: {
-                        defaultEventIDRawValue = selectedEvent.id.uuidString
-                        saveAndReloadWidgets()
+                    onToggleDefault: {
+                        toggleDefaultEvent(selectedEvent)
                     },
                     onChanged: {
                         saveAndReloadWidgets()
@@ -287,6 +290,22 @@ struct ContentView: View {
             "addEvent inserted eventID=\(event.id.uuidString, privacy: .public) queryEventsBeforeRefresh=\(events.count) defaultEventID=\(defaultEventIDRawValue, privacy: .public)"
         )
         saveAndReloadWidgets(including: [event])
+    }
+
+    private func toggleDefaultEvent(_ event: CountdownEvent) {
+        if defaultEventIDRawValue == event.id.uuidString {
+            defaultEventIDRawValue = ""
+            contentLogger.info(
+                "defaultEvent cleared eventID=\(event.id.uuidString, privacy: .public)"
+            )
+        } else {
+            defaultEventIDRawValue = event.id.uuidString
+            contentLogger.info(
+                "defaultEvent set eventID=\(event.id.uuidString, privacy: .public)"
+            )
+        }
+
+        saveAndReloadWidgets()
     }
 
     private func deleteEvents(offsets: IndexSet) {
@@ -519,6 +538,7 @@ struct ContentView: View {
 
 private struct EventRowView: View {
     let event: CountdownEvent
+    let isDefaultEvent: Bool
 
     private var presentation: CountdownPresentation {
         CountdownCalculator.presentation(
@@ -532,8 +552,17 @@ private struct EventRowView: View {
     var body: some View {
         Label {
             VStack(alignment: .leading, spacing: 3) {
-                Text(event.trimmedTitle)
-                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(event.trimmedTitle)
+                        .lineLimit(1)
+
+                    if isDefaultEvent {
+                        Image(systemName: "star.fill")
+                            .imageScale(.small)
+                            .foregroundStyle(.yellow)
+                            .accessibilityLabel("默认 Widget 事件")
+                    }
+                }
                 Text(presentation.statusText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -543,7 +572,7 @@ private struct EventRowView: View {
                 .foregroundStyle(.tint)
         }
         .opacity(event.isArchived ? 0.55 : 1)
-        .accessibilityLabel("\(event.trimmedTitle)，\(presentation.accessibilityText)")
+        .accessibilityLabel("\(event.trimmedTitle)，\(isDefaultEvent ? "默认 Widget 事件，" : "")\(presentation.accessibilityText)")
     }
 }
 
@@ -697,7 +726,7 @@ private struct TrashEventDetailView: View {
 private struct EventDetailView: View {
     let event: CountdownEvent
     let isDefaultEvent: Bool
-    let onSetDefault: () -> Void
+    let onToggleDefault: () -> Void
     let onChanged: () -> Void
     let onAdd: () -> Void
     let onRequestDelete: () -> Void
@@ -732,10 +761,15 @@ private struct EventDetailView: View {
                 }
                 .keyboardShortcut("n", modifiers: .command)
 
-                Button(action: onSetDefault) {
-                    Label(isDefaultEvent ? "默认 Widget 事件" : "设为默认", systemImage: isDefaultEvent ? "star.fill" : "star")
+                Button(action: onToggleDefault) {
+                    Label {
+                        Text(isDefaultEvent ? "取消默认" : "设为默认")
+                    } icon: {
+                        Image(systemName: isDefaultEvent ? "star.fill" : "star")
+                            .foregroundStyle(isDefaultEvent ? .yellow : .primary)
+                    }
                 }
-                .disabled(isDefaultEvent)
+                .help(isDefaultEvent ? "取消默认 Widget 事件" : "设为默认 Widget 事件")
 
                 Button(role: .destructive, action: onRequestDelete) {
                     Label("删除", systemImage: "trash")
