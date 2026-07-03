@@ -162,6 +162,25 @@
 - Error note:
   - Running build and tests in parallel with the same derived data path killed the unit-test host before it could connect. Sequential test rerun passed.
 
+## 2026-07-04 Event Search and Sorting
+- Current event list:
+  - `@Query(sort: \CountdownEvent.targetDate)` fetches events.
+  - `visibleEvents` filters out trash and archived events unless `showArchived` is enabled.
+  - Delete shortcuts and selection use `visibleEvents`, so search filtering must preserve that single source of truth.
+- Implementation target:
+  - Add sidebar `.searchable` for active event titles and symbols.
+  - Add a toolbar sort menu with target date, title, created time, and updated time.
+  - Show a lightweight empty state when search returns no active events.
+- Implementation result:
+  - Added scene-persisted sidebar search text and sort order.
+  - `visibleEvents` now filters by archive visibility, then search text, then sort order.
+  - Added sort menu options: target date, name, recently created, recently modified.
+  - Added sidebar/detail empty state text for no search matches.
+- Verification:
+  - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
+  - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
+  - Test run emitted an XCTest framework binary parsing warning, but no Daymark compile warning or test failure.
+
 ---
 
 # Notes: Daymark App Icon

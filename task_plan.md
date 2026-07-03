@@ -176,3 +176,28 @@ Make the desktop widget update day counts from precomputed daily timeline entrie
 
 ## Status
 **Complete** - Widget now precomputes daily timeline entries; Debug build and `DaymarkTests` passed.
+
+---
+
+# Task Plan: Event Search and Sorting
+
+## Goal
+Make the left sidebar easier to use when the user has many events by adding event search and configurable sorting.
+
+## Phases
+- [x] Phase 1: Inspect current sidebar list and selection paths.
+- [x] Phase 2: Add event search state and filtering.
+- [x] Phase 3: Add sort order options and toolbar menu.
+- [x] Phase 4: Add empty search-result feedback.
+- [x] Phase 5: Run command-line build/tests and commit.
+
+## Decisions Made
+- Search applies only to active events, not the trash section.
+- Search respects the existing `显示归档` toggle.
+- Sorting changes only the sidebar presentation order; persistence and widget snapshot behavior stay unchanged.
+
+## Errors Encountered
+- `DaymarkTests` emitted an XCTest framework binary parsing warning, but all tests passed and the app build had no warning.
+
+## Status
+**Complete** - Sidebar search and sort controls are implemented; Debug build and `DaymarkTests` passed.

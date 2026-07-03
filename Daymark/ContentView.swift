@@ -8,6 +8,41 @@ private let contentLogger = Logger(
     category: "ContentView"
 )
 
+private enum EventSortOrder: String, CaseIterable, Identifiable {
+    case targetDateAscending
+    case titleAscending
+    case createdAtDescending
+    case updatedAtDescending
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .targetDateAscending:
+            "目标日期"
+        case .titleAscending:
+            "名称"
+        case .createdAtDescending:
+            "最近创建"
+        case .updatedAtDescending:
+            "最近修改"
+        }
+    }
+
+    var systemImageName: String {
+        switch self {
+        case .targetDateAscending:
+            "calendar"
+        case .titleAscending:
+            "textformat"
+        case .createdAtDescending:
+            "plus.circle"
+        case .updatedAtDescending:
+            "clock.arrow.circlepath"
+        }
+    }
+}
+
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \CountdownEvent.targetDate) private var events: [CountdownEvent]
@@ -25,6 +60,8 @@ struct ContentView: View {
     @SceneStorage("daymark.widgetStatusSectionExpanded") private var isWidgetStatusSectionExpanded = true
     @SceneStorage("daymark.eventsSectionExpanded") private var isEventsSectionExpanded = true
     @SceneStorage("daymark.trashSectionExpanded") private var isTrashSectionExpanded = true
+    @SceneStorage("daymark.eventSearchText") private var eventSearchText = ""
+    @SceneStorage("daymark.eventSortOrder") private var eventSortOrderRawValue = EventSortOrder.targetDateAscending.rawValue
 
     private var defaultDayCountConvention: DayCountConvention {
         DayCountConvention(rawValue: defaultConventionRawValue) ?? .zeroBased
@@ -35,7 +72,42 @@ struct ContentView: View {
     }
 
     private var visibleEvents: [CountdownEvent] {
-        activeEvents.filter { showArchived || !$0.isArchived }
+        sortEvents(searchFilteredEvents)
+    }
+
+    private var searchFilteredEvents: [CountdownEvent] {
+        let archiveFilteredEvents = activeEvents.filter { showArchived || !$0.isArchived }
+        guard hasEventSearch else { return archiveFilteredEvents }
+
+        let query = normalizedSearchText
+        return archiveFilteredEvents.filter { event in
+            event.trimmedTitle.localizedStandardContains(query)
+                || event.symbolName.localizedStandardContains(query)
+        }
+    }
+
+    private var normalizedSearchText: String {
+        eventSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var hasEventSearch: Bool {
+        !normalizedSearchText.isEmpty
+    }
+
+    private var eventSortOrder: EventSortOrder {
+        EventSortOrder(rawValue: eventSortOrderRawValue) ?? .targetDateAscending
+    }
+
+    private var eventSortOrderBinding: Binding<EventSortOrder> {
+        Binding(
+            get: { eventSortOrder },
+            set: { newValue in
+                eventSortOrderRawValue = newValue.rawValue
+                contentLogger.info(
+                    "eventSortOrder changed value=\(newValue.rawValue, privacy: .public)"
+                )
+            }
+        )
     }
 
     private var trashEvents: [CountdownEvent] {
@@ -110,33 +182,42 @@ struct ContentView: View {
                 }
 
                 Section(isExpanded: $isEventsSectionExpanded) {
-                    ForEach(visibleEvents) { event in
-                        EventRowView(
-                            event: event,
-                            isDefaultEvent: event.id.uuidString == defaultEventIDRawValue
+                    if visibleEvents.isEmpty {
+                        Label(
+                            hasEventSearch ? "没有匹配的事件" : "暂无事件",
+                            systemImage: hasEventSearch ? "magnifyingglass" : "calendar.badge.plus"
                         )
-                            .tag(event.id)
-                            .contextMenu {
-                                Button {
-                                    selectedEventID = event.id
-                                    toggleDefaultEvent(event)
-                                } label: {
-                                    Label(
-                                        event.id.uuidString == defaultEventIDRawValue ? "取消默认 Widget 事件" : "设为默认 Widget 事件",
-                                        systemImage: event.id.uuidString == defaultEventIDRawValue ? "star.slash" : "star"
-                                    )
-                                }
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                    } else {
+                        ForEach(visibleEvents) { event in
+                            EventRowView(
+                                event: event,
+                                isDefaultEvent: event.id.uuidString == defaultEventIDRawValue
+                            )
+                                .tag(event.id)
+                                .contextMenu {
+                                    Button {
+                                        selectedEventID = event.id
+                                        toggleDefaultEvent(event)
+                                    } label: {
+                                        Label(
+                                            event.id.uuidString == defaultEventIDRawValue ? "取消默认 Widget 事件" : "设为默认 Widget 事件",
+                                            systemImage: event.id.uuidString == defaultEventIDRawValue ? "star.slash" : "star"
+                                        )
+                                    }
 
-                                Divider()
+                                    Divider()
 
-                                Button(role: .destructive) {
-                                    requestDelete(event)
-                                } label: {
-                                    Label("删除", systemImage: "trash")
+                                    Button(role: .destructive) {
+                                        requestDelete(event)
+                                    } label: {
+                                        Label("删除", systemImage: "trash")
+                                    }
                                 }
-                            }
+                        }
+                        .onDelete(perform: deleteEvents)
                     }
-                    .onDelete(perform: deleteEvents)
                 } header: {
                     SidebarSectionHeader(
                         title: "事件",
@@ -184,8 +265,21 @@ struct ContentView: View {
             }
             .listStyle(.sidebar)
             .navigationTitle("Daymark")
+            .searchable(text: $eventSearchText, placement: .sidebar, prompt: "搜索事件")
             .toolbar {
                 ToolbarItemGroup {
+                    Menu {
+                        Picker("排序", selection: eventSortOrderBinding) {
+                            ForEach(EventSortOrder.allCases) { sortOrder in
+                                Label(sortOrder.displayName, systemImage: sortOrder.systemImageName)
+                                    .tag(sortOrder)
+                            }
+                        }
+                    } label: {
+                        Label("排序", systemImage: "arrow.up.arrow.down")
+                    }
+                    .help("调整事件排序")
+
                     Toggle(isOn: $showArchived) {
                         Label("显示归档", systemImage: "archivebox")
                     }
@@ -222,9 +316,9 @@ struct ContentView: View {
                 )
             } else {
                 ContentUnavailableView(
-                    "还没有事件",
-                    systemImage: "calendar.badge.plus",
-                    description: Text("点击工具栏里的加号创建第一个倒计日。")
+                    hasEventSearch ? "没有匹配的事件" : "还没有事件",
+                    systemImage: hasEventSearch ? "magnifyingglass" : "calendar.badge.plus",
+                    description: Text(hasEventSearch ? "调整搜索关键词，或清空搜索后再试。" : "点击工具栏里的加号创建第一个倒计日。")
                 )
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
@@ -311,6 +405,34 @@ struct ContentView: View {
     private func deleteEvents(offsets: IndexSet) {
         let targets = offsets.map { visibleEvents[$0] }
         requestDelete(targets)
+    }
+
+    private func sortEvents(_ events: [CountdownEvent]) -> [CountdownEvent] {
+        events.sorted { lhs, rhs in
+            switch eventSortOrder {
+            case .targetDateAscending:
+                if lhs.targetDate == rhs.targetDate {
+                    return lhs.trimmedTitle.localizedStandardCompare(rhs.trimmedTitle) == .orderedAscending
+                }
+                return lhs.targetDate < rhs.targetDate
+            case .titleAscending:
+                let titleComparison = lhs.trimmedTitle.localizedStandardCompare(rhs.trimmedTitle)
+                if titleComparison == .orderedSame {
+                    return lhs.targetDate < rhs.targetDate
+                }
+                return titleComparison == .orderedAscending
+            case .createdAtDescending:
+                if lhs.createdAt == rhs.createdAt {
+                    return lhs.targetDate < rhs.targetDate
+                }
+                return lhs.createdAt > rhs.createdAt
+            case .updatedAtDescending:
+                if lhs.updatedAt == rhs.updatedAt {
+                    return lhs.targetDate < rhs.targetDate
+                }
+                return lhs.updatedAt > rhs.updatedAt
+            }
+        }
     }
 
     private func requestDelete(_ event: CountdownEvent) {
