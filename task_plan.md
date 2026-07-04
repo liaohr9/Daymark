@@ -204,6 +204,33 @@ Make the left sidebar easier to use when the user has many events by adding even
 
 ---
 
+# Task Plan: Deep Links and Default Settings
+
+## Goal
+Make widget/notification clicks open the matching event in Daymark, and let settings define new-event defaults without adding custom color theming.
+
+## Phases
+- [x] Phase 1: Record current dirty state and identify routing/default-setting boundaries.
+- [x] Phase 2: Add a small app navigation route layer and URL parsing for `daymark://event/<UUID>`.
+- [x] Phase 3: Apply deep-link selection in the main sidebar/detail UI and route notification clicks through the same path.
+- [x] Phase 4: Add default display style, default symbol, and default notification time settings for new events.
+- [x] Phase 5: Do a minimal refactor that moves reusable routing/default helpers out of `ContentView.swift`.
+- [x] Phase 6: Run focused tests/build and record verification.
+
+## Decisions Made
+- Do not add event colors or theme controls; keep the app using native macOS tint/material styling.
+- Prefer small support files over a large `ContentView.swift` rewrite in this pass.
+
+## Errors Encountered
+- Initial focused test build failed because `ContentView` used `DaymarkNavigationRouter()` as a default parameter for a main actor-isolated type; resolved by making the router an explicit initializer argument and updating the preview.
+- Generated Info.plist build settings did not emit `CFBundleURLTypes`; resolved by adding explicit root-level `Daymark-Info.plist`.
+- Putting the explicit plist under the synchronized `Daymark/` source folder caused a resource-copy warning; resolved by keeping `Daymark-Info.plist` at the project root.
+
+## Status
+**Complete** - Deep links, notification routing, new-event defaults, focused refactor, unit tests, URL scheme inspection, and Debug build are complete.
+
+---
+
 # Task Plan: Event Advance Reminders
 
 ## Goal

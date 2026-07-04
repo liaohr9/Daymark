@@ -159,6 +159,7 @@
 - Verification:
   - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
   - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
+  - Default Xcode DerivedData Debug build: `** BUILD SUCCEEDED **`
 - Error note:
   - Running build and tests in parallel with the same derived data path killed the unit-test host before it could connect. Sequential test rerun passed.
 
@@ -276,6 +277,54 @@
   - `xcodebuild ... -derivedDataPath /tmp/DaymarkDerivedData build`: `** BUILD SUCCEEDED **`
   - `xcodebuild ... -derivedDataPath /tmp/DaymarkDerivedData -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
   - Default Xcode DerivedData Debug build: `** BUILD SUCCEEDED **`
+
+## 2026-07-04 Deep Links and Default Settings
+- User direction:
+  - Implement P0 deep linking.
+  - Implement P1 default-setting improvements.
+  - Do not add colors; preserve the simple native macOS look.
+  - Refactor is acceptable if scoped and useful.
+- Current dirty state before this iteration:
+  - `Daymark/ContentView.swift` has the previous event-detail form grouping change.
+  - `Daymark.xcodeproj/xcuserdata/liaohr.xcuserdatad/xcschemes/xcschememanagement.plist` has an unrelated Xcode scheme order change; leave it untouched.
+- Code findings:
+  - `DaymarkWidget/DaymarkWidget.swift` already emits `daymark://event/<UUID>` and `daymark://events` URLs.
+  - `Daymark/DaymarkNotificationScheduler.swift` stores `eventID` in notification `userInfo`.
+  - `Daymark/DaymarkApp.swift` logs notification clicks but does not route them.
+  - `ContentView` owns `selectedEventID` locally, so deep links need a small shared route state or explicit binding.
+  - Settings currently expose only the default first-day rule; new events always use `.days`, `"calendar"`, and `09:00`.
+- Implementation result:
+  - Added `DaymarkNavigationRouter` with parsing for `daymark://event/<UUID>` and `daymark://events`.
+  - Registered the `daymark` URL scheme through root-level `Daymark-Info.plist`.
+  - `DaymarkApp` now injects one router into `ContentView`, handles widget URLs via `.onOpenURL`, and turns notification clicks into the same event route.
+  - `ContentView` applies routes by selecting active, archived, or trash events; it clears search when the current search would hide the routed event.
+  - New events now use defaults for first-day rule, display style, icon, notification enabled state, notification frequency, notification time, weekday, and target lead time.
+  - `SettingsView` exposes those defaults in native grouped settings sections without adding color or theme controls.
+  - Moved `EventSortOrder` and `EventSymbolOption` into small support files.
+- Verification:
+  - `xcodebuild ... -only-testing:DaymarkTests/DaymarkNavigationRouterTests test`: `** TEST SUCCEEDED **`
+  - `plutil -extract CFBundleURLTypes .../Daymark.app/Contents/Info.plist`: confirmed `daymark` scheme is present as an array entry.
+  - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
+  - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
+- Notes:
+  - Full UI click-through from macOS Widget Gallery was not automated; verification covered build output, route parsing, and non-UI unit tests.
+  - The unrelated Xcode scheme order change remains untouched.
+
+## 2026-07-04 Reuse Main Window for Widget Deep Links
+- User-visible symptom:
+  - Clicking a desktop widget deep link opened a new Daymark window each time.
+  - Expected behavior: if the main Daymark window already exists, reuse it and select the routed event.
+- Root cause:
+  - The app root scene used `WindowGroup`, which allows multiple main-window instances and can create a new scene for external URL events.
+- Implementation result:
+  - Changed the main scene in `Daymark/DaymarkApp.swift` from `WindowGroup` to `Window("Daymark", id: "main")`.
+  - Added `.defaultLaunchBehavior(.presented)` so the singleton main window still appears at normal app launch.
+  - Kept the existing router, `.onOpenURL`, notification route handling, model container, and View menu commands unchanged.
+- Verification:
+  - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
+  - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
+- Notes:
+  - This was not verified through an automated widget click because that would require desktop UI interaction; the code path now uses a singleton SwiftUI `Window` scene, which prevents multiple main windows by construction.
 
 ---
 

@@ -47,6 +47,16 @@ final class DaymarkNotificationDelegate: NSObject, NSApplicationDelegate, UNUser
         appNotificationLogger.info(
             "didReceive notificationID=\(response.notification.request.identifier, privacy: .public) eventID=\(eventID, privacy: .public)"
         )
+        if let eventID = UUID(uuidString: eventID) {
+            DispatchQueue.main.async {
+                NSApp.activate(ignoringOtherApps: true)
+                NotificationCenter.default.post(
+                    name: .daymarkOpenEvent,
+                    object: nil,
+                    userInfo: ["eventID": eventID.uuidString]
+                )
+            }
+        }
         completionHandler()
     }
 }
@@ -54,6 +64,7 @@ final class DaymarkNotificationDelegate: NSObject, NSApplicationDelegate, UNUser
 @main
 struct DaymarkApp: App {
     @NSApplicationDelegateAdaptor(DaymarkNotificationDelegate.self) private var notificationDelegate
+    @StateObject private var navigationRouter = DaymarkNavigationRouter()
 
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
@@ -69,9 +80,25 @@ struct DaymarkApp: App {
     }()
 
     var body: some Scene {
-        WindowGroup {
-            ContentView()
+        Window("Daymark", id: "main") {
+            ContentView(navigationRouter: navigationRouter)
+                .onOpenURL { url in
+                    navigationRouter.handle(url)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .daymarkOpenEvent)) { notification in
+                    guard let eventIDRawValue = notification.userInfo?["eventID"] as? String,
+                          let eventID = UUID(uuidString: eventIDRawValue) else {
+                        appNotificationLogger.info("notification route ignored missing eventID")
+                        return
+                    }
+
+                    appNotificationLogger.info(
+                        "notification route requested eventID=\(eventID.uuidString, privacy: .public)"
+                    )
+                    navigationRouter.openEvent(eventID)
+                }
         }
+        .defaultLaunchBehavior(.presented)
         .modelContainer(sharedModelContainer)
         .commands {
             DaymarkViewCommands()

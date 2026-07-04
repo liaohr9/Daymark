@@ -8,47 +8,22 @@ private let contentLogger = Logger(
     category: "ContentView"
 )
 
-enum EventSortOrder: String, CaseIterable, Identifiable {
-    case targetDateAscending
-    case titleAscending
-    case createdAtDescending
-    case updatedAtDescending
-
-    var id: String { rawValue }
-
-    var displayName: String {
-        switch self {
-        case .targetDateAscending:
-            "目标日期"
-        case .titleAscending:
-            "名称"
-        case .createdAtDescending:
-            "最近创建"
-        case .updatedAtDescending:
-            "最近修改"
-        }
-    }
-
-    var systemImageName: String {
-        switch self {
-        case .targetDateAscending:
-            "calendar"
-        case .titleAscending:
-            "textformat"
-        case .createdAtDescending:
-            "plus.circle"
-        case .updatedAtDescending:
-            "clock.arrow.circlepath"
-        }
-    }
-}
-
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \CountdownEvent.targetDate) private var events: [CountdownEvent]
 
+    @ObservedObject private var navigationRouter: DaymarkNavigationRouter
+
     @AppStorage(DaymarkSharedConstants.defaultEventIDKey) private var defaultEventIDRawValue = ""
     @AppStorage(DaymarkSharedConstants.dayCountConventionKey) private var defaultConventionRawValue = DayCountConvention.zeroBased.rawValue
+    @AppStorage(DaymarkSharedConstants.defaultDisplayStyleKey) private var defaultDisplayStyleRawValue = CountdownDisplayStyle.days.rawValue
+    @AppStorage(DaymarkSharedConstants.defaultSymbolNameKey) private var defaultSymbolName = DaymarkEventDefaults.symbolName
+    @AppStorage(DaymarkSharedConstants.defaultNotificationEnabledKey) private var defaultNotificationEnabled = false
+    @AppStorage(DaymarkSharedConstants.defaultNotificationFrequencyKey) private var defaultNotificationFrequencyRawValue = CountdownNotificationFrequency.daily.rawValue
+    @AppStorage(DaymarkSharedConstants.defaultNotificationHourKey) private var defaultNotificationHour = DaymarkEventDefaults.notificationHour
+    @AppStorage(DaymarkSharedConstants.defaultNotificationMinuteKey) private var defaultNotificationMinute = DaymarkEventDefaults.notificationMinute
+    @AppStorage(DaymarkSharedConstants.defaultNotificationWeekdayKey) private var defaultNotificationWeekdayRawValue = CountdownNotificationWeekday.monday.rawValue
+    @AppStorage(DaymarkSharedConstants.defaultNotificationLeadTimeKey) private var defaultNotificationLeadTimeRawValue = CountdownNotificationLeadTime.none.rawValue
     @AppStorage(DaymarkSharedConstants.eventSortOrderKey) private var eventSortOrderRawValue = EventSortOrder.targetDateAscending.rawValue
 
     @State private var selectedEventID: UUID?
@@ -63,8 +38,28 @@ struct ContentView: View {
     @SceneStorage("daymark.trashSectionExpanded") private var isTrashSectionExpanded = true
     @SceneStorage("daymark.eventSearchText") private var eventSearchText = ""
 
+    init(navigationRouter: DaymarkNavigationRouter) {
+        _navigationRouter = ObservedObject(wrappedValue: navigationRouter)
+    }
+
     private var defaultDayCountConvention: DayCountConvention {
         DayCountConvention(rawValue: defaultConventionRawValue) ?? .zeroBased
+    }
+
+    private var defaultDisplayStyle: CountdownDisplayStyle {
+        CountdownDisplayStyle(rawValue: defaultDisplayStyleRawValue) ?? .days
+    }
+
+    private var defaultNotificationFrequency: CountdownNotificationFrequency {
+        CountdownNotificationFrequency(rawValue: defaultNotificationFrequencyRawValue) ?? .daily
+    }
+
+    private var defaultNotificationWeekday: CountdownNotificationWeekday {
+        CountdownNotificationWeekday(rawValue: defaultNotificationWeekdayRawValue) ?? .monday
+    }
+
+    private var defaultNotificationLeadTime: CountdownNotificationLeadTime {
+        CountdownNotificationLeadTime(rawValue: defaultNotificationLeadTimeRawValue) ?? .none
     }
 
     private var activeEvents: [CountdownEvent] {
@@ -385,11 +380,18 @@ struct ContentView: View {
             if selectedEventID == nil {
                 selectedEventID = visibleSidebarEvents.first?.id ?? trashEvents.first?.id
             }
+            if let route = navigationRouter.route {
+                applyNavigationRoute(route)
+            }
             let selectedID = selectedEventID?.uuidString ?? "nil"
             contentLogger.info(
                 "onAppear events=\(events.count) activeEvents=\(activeEvents.count) visibleEvents=\(visibleEvents.count) visibleArchivedEvents=\(visibleArchivedEvents.count) trashEvents=\(trashEvents.count) selectedEventID=\(selectedID, privacy: .public) defaultEventID=\(defaultEventIDRawValue, privacy: .public)"
             )
             saveAndReloadWidgets()
+        }
+        .onChange(of: navigationRouter.route) { _, route in
+            guard let route else { return }
+            applyNavigationRoute(route)
         }
     }
 
@@ -398,7 +400,15 @@ struct ContentView: View {
         let event = CountdownEvent(
             title: "新事件",
             targetDate: target,
-            dayCountConvention: defaultDayCountConvention
+            dayCountConvention: defaultDayCountConvention,
+            displayStyle: defaultDisplayStyle,
+            notificationEnabled: defaultNotificationEnabled,
+            notificationFrequency: defaultNotificationFrequency,
+            notificationHour: DaymarkEventDefaults.normalizedHour(defaultNotificationHour),
+            notificationMinute: DaymarkEventDefaults.normalizedMinute(defaultNotificationMinute),
+            notificationWeekday: defaultNotificationWeekday,
+            notificationLeadTime: defaultNotificationLeadTime,
+            symbolName: DaymarkEventDefaults.normalizedSymbolName(defaultSymbolName)
         )
         modelContext.insert(event)
         selectedEventID = event.id
@@ -411,6 +421,71 @@ struct ContentView: View {
             "addEvent inserted eventID=\(event.id.uuidString, privacy: .public) queryEventsBeforeRefresh=\(events.count) defaultEventID=\(defaultEventIDRawValue, privacy: .public)"
         )
         saveAndReloadWidgets(including: [event])
+    }
+
+    private func applyNavigationRoute(_ route: DaymarkNavigationRoute) {
+        switch route {
+        case .event(let eventID):
+            selectEventFromRoute(eventID)
+        case .events:
+            if hasEventSearch {
+                eventSearchText = ""
+            }
+            selectedEventID = routedDefaultEventID() ?? visibleSidebarEvents.first?.id ?? trashEvents.first?.id
+            contentLogger.info(
+                "route events selectedEventID=\(selectedEventID?.uuidString ?? "nil", privacy: .public)"
+            )
+        }
+    }
+
+    private func selectEventFromRoute(_ eventID: UUID) {
+        if let event = activeEvents.first(where: { $0.id == eventID }) {
+            if hasEventSearch && !matchesSearch(event) {
+                eventSearchText = ""
+            }
+            if event.isArchived {
+                isArchivedSectionExpanded = true
+            } else {
+                isEventsSectionExpanded = true
+            }
+            selectedEventID = eventID
+            contentLogger.info(
+                "route event selected eventID=\(eventID.uuidString, privacy: .public) archived=\(event.isArchived)"
+            )
+            return
+        }
+
+        if trashEvents.contains(where: { $0.id == eventID }) {
+            if hasEventSearch {
+                eventSearchText = ""
+            }
+            isTrashSectionExpanded = true
+            selectedEventID = eventID
+            contentLogger.info(
+                "route trash event selected eventID=\(eventID.uuidString, privacy: .public)"
+            )
+            return
+        }
+
+        contentLogger.info(
+            "route event ignored missing eventID=\(eventID.uuidString, privacy: .public)"
+        )
+    }
+
+    private func routedDefaultEventID() -> UUID? {
+        guard let defaultEventID = UUID(uuidString: defaultEventIDRawValue),
+              activeEvents.contains(where: { $0.id == defaultEventID }) else {
+            return nil
+        }
+        return defaultEventID
+    }
+
+    private func matchesSearch(_ event: CountdownEvent) -> Bool {
+        guard hasEventSearch else { return true }
+
+        let query = normalizedSearchText
+        return event.trimmedTitle.localizedStandardContains(query)
+            || event.symbolName.localizedStandardContains(query)
     }
 
     private func toggleDefaultEvent(_ event: CountdownEvent) {
@@ -984,36 +1059,6 @@ private struct EventWidgetPreviewCard: View {
     }
 }
 
-private struct EventSymbolOption: Identifiable {
-    let symbolName: String
-    let displayName: String
-
-    var id: String { symbolName }
-
-    static let defaults: [EventSymbolOption] = [
-        .init(symbolName: "calendar", displayName: "日历"),
-        .init(symbolName: "heart", displayName: "纪念日"),
-        .init(symbolName: "star", displayName: "重要"),
-        .init(symbolName: "flag", displayName: "目标"),
-        .init(symbolName: "gift", displayName: "礼物"),
-        .init(symbolName: "airplane", displayName: "旅行"),
-        .init(symbolName: "briefcase", displayName: "工作"),
-        .init(symbolName: "graduationcap", displayName: "学习"),
-        .init(symbolName: "house", displayName: "家庭"),
-        .init(symbolName: "book", displayName: "阅读"),
-        .init(symbolName: "bell", displayName: "提醒"),
-        .init(symbolName: "clock", displayName: "时间")
-    ]
-
-    static func options(including currentSymbolName: String) -> [EventSymbolOption] {
-        let trimmedSymbolName = currentSymbolName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedSymbolName.isEmpty else { return defaults }
-        guard !defaults.contains(where: { $0.symbolName == trimmedSymbolName }) else { return defaults }
-
-        return [.init(symbolName: trimmedSymbolName, displayName: "当前图标")] + defaults
-    }
-}
-
 private struct TrashEventDetailView: View {
     let event: CountdownEvent
     let onRestore: () -> Void
@@ -1136,37 +1181,47 @@ private struct EventDetailView: View {
 
     private var form: some View {
         Form {
-            TextField("事件名称", text: binding(\.title))
+            Section("事件详情") {
+                TextField("事件名称", text: binding(\.title))
 
-            DatePicker(
-                "目标日期",
-                selection: binding(\.targetDate),
-                displayedComponents: event.calendarMode == .exactTime ? [.date, .hourAndMinute] : [.date]
-            )
+                DatePicker(
+                    "目标日期",
+                    selection: binding(\.targetDate),
+                    displayedComponents: event.calendarMode == .exactTime ? [.date, .hourAndMinute] : [.date]
+                )
 
-            Picker("计日模式", selection: Binding(
-                get: { event.calendarMode },
-                set: {
-                    event.calendarMode = $0
-                    onChanged()
+                Picker("计日模式", selection: Binding(
+                    get: { event.calendarMode },
+                    set: {
+                        event.calendarMode = $0
+                        onChanged()
+                    }
+                )) {
+                    ForEach(CountdownCalendarMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
                 }
-            )) {
-                ForEach(CountdownCalendarMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
-                }
-            }
 
-            Picker("第一天", selection: binding(\.dayCountConvention)) {
-                ForEach(DayCountConvention.allCases) { convention in
-                    Text(convention.displayName).tag(convention)
+                Picker("第一天", selection: binding(\.dayCountConvention)) {
+                    ForEach(DayCountConvention.allCases) { convention in
+                        Text(convention.displayName).tag(convention)
+                    }
                 }
-            }
-            .pickerStyle(.segmented)
+                .pickerStyle(.segmented)
 
-            Picker("显示形式", selection: binding(\.displayStyle)) {
-                ForEach(CountdownDisplayStyle.allCases) { style in
-                    Text(style.displayName).tag(style)
+                Picker("显示形式", selection: binding(\.displayStyle)) {
+                    ForEach(CountdownDisplayStyle.allCases) { style in
+                        Text(style.displayName).tag(style)
+                    }
                 }
+
+                Picker("图标", selection: binding(\.symbolName)) {
+                    ForEach(symbolOptions) { option in
+                        Label(option.displayName, systemImage: option.symbolName)
+                            .tag(option.symbolName)
+                    }
+                }
+                .pickerStyle(.menu)
             }
 
             Section("通知") {
@@ -1205,15 +1260,9 @@ private struct EventDetailView: View {
                 }
             }
 
-            Picker("图标", selection: binding(\.symbolName)) {
-                ForEach(symbolOptions) { option in
-                    Label(option.displayName, systemImage: option.symbolName)
-                        .tag(option.symbolName)
-                }
+            Section {
+                Toggle("归档此事件", isOn: binding(\.isArchived))
             }
-            .pickerStyle(.menu)
-
-            Toggle("归档此事件", isOn: binding(\.isArchived))
         }
         .formStyle(.grouped)
     }
@@ -1274,6 +1323,6 @@ private struct EventDetailView: View {
 }
 
 #Preview {
-    ContentView()
+    ContentView(navigationRouter: DaymarkNavigationRouter())
         .modelContainer(for: CountdownEvent.self, inMemory: true)
 }

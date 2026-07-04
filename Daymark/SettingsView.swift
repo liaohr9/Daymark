@@ -3,6 +3,15 @@ import UserNotifications
 
 struct SettingsView: View {
     @AppStorage(DaymarkSharedConstants.dayCountConventionKey) private var conventionRawValue = DayCountConvention.zeroBased.rawValue
+    @AppStorage(DaymarkSharedConstants.defaultDisplayStyleKey) private var displayStyleRawValue = CountdownDisplayStyle.days.rawValue
+    @AppStorage(DaymarkSharedConstants.defaultSymbolNameKey) private var symbolName = DaymarkEventDefaults.symbolName
+    @AppStorage(DaymarkSharedConstants.defaultNotificationEnabledKey) private var defaultNotificationEnabled = false
+    @AppStorage(DaymarkSharedConstants.defaultNotificationFrequencyKey) private var defaultNotificationFrequencyRawValue = CountdownNotificationFrequency.daily.rawValue
+    @AppStorage(DaymarkSharedConstants.defaultNotificationHourKey) private var defaultNotificationHour = DaymarkEventDefaults.notificationHour
+    @AppStorage(DaymarkSharedConstants.defaultNotificationMinuteKey) private var defaultNotificationMinute = DaymarkEventDefaults.notificationMinute
+    @AppStorage(DaymarkSharedConstants.defaultNotificationWeekdayKey) private var defaultNotificationWeekdayRawValue = CountdownNotificationWeekday.monday.rawValue
+    @AppStorage(DaymarkSharedConstants.defaultNotificationLeadTimeKey) private var defaultNotificationLeadTimeRawValue = CountdownNotificationLeadTime.none.rawValue
+
     @State private var notificationAuthorizationStatus: UNAuthorizationStatus?
     @State private var testNotificationMessage: String?
     @State private var isSchedulingTestNotification = false
@@ -17,9 +26,54 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("已有事件的第一天规则、显示形式和通知在事件详情里单独设置。桌面小组件会跟随所选事件的配置。")
+                Picker("显示形式", selection: $displayStyleRawValue) {
+                    ForEach(CountdownDisplayStyle.allCases) { style in
+                        Text(style.displayName).tag(style.rawValue)
+                    }
+                }
+
+                Picker("图标", selection: $symbolName) {
+                    ForEach(EventSymbolOption.defaults) { option in
+                        Label(option.displayName, systemImage: option.symbolName)
+                            .tag(option.symbolName)
+                    }
+                }
+
+                Text("这些选项只影响之后创建的新事件。已有事件仍在事件详情里单独设置。桌面小组件会跟随所选事件的配置。")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+            }
+
+            Section("新事件默认通知") {
+                Toggle("默认启用通知", isOn: $defaultNotificationEnabled)
+
+                if defaultNotificationEnabled {
+                    Picker("重复", selection: $defaultNotificationFrequencyRawValue) {
+                        ForEach(CountdownNotificationFrequency.allCases) { frequency in
+                            Text(frequency.displayName).tag(frequency.rawValue)
+                        }
+                    }
+
+                    if defaultNotificationFrequency == .weekly {
+                        Picker("星期", selection: $defaultNotificationWeekdayRawValue) {
+                            ForEach(CountdownNotificationWeekday.allCases) { weekday in
+                                Text(weekday.displayName).tag(weekday.rawValue)
+                            }
+                        }
+                    }
+
+                    DatePicker(
+                        "时间",
+                        selection: defaultNotificationTimeBinding,
+                        displayedComponents: [.hourAndMinute]
+                    )
+
+                    Picker("目标提醒", selection: $defaultNotificationLeadTimeRawValue) {
+                        ForEach(CountdownNotificationLeadTime.allCases) { leadTime in
+                            Text(leadTime.displayName).tag(leadTime.rawValue)
+                        }
+                    }
+                }
             }
 
             Section("通知权限") {
@@ -60,8 +114,28 @@ struct SettingsView: View {
         .onAppear(perform: refreshNotificationAuthorizationStatus)
     }
 
+    private var defaultNotificationFrequency: CountdownNotificationFrequency {
+        CountdownNotificationFrequency(rawValue: defaultNotificationFrequencyRawValue) ?? .daily
+    }
+
     private var isNotificationAuthorized: Bool {
         notificationAuthorizationStatus == .authorized || notificationAuthorizationStatus == .provisional
+    }
+
+    private var defaultNotificationTimeBinding: Binding<Date> {
+        Binding(
+            get: {
+                var components = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+                components.hour = DaymarkEventDefaults.normalizedHour(defaultNotificationHour)
+                components.minute = DaymarkEventDefaults.normalizedMinute(defaultNotificationMinute)
+                return Calendar.current.date(from: components) ?? Date()
+            },
+            set: { newValue in
+                let components = Calendar.current.dateComponents([.hour, .minute], from: newValue)
+                defaultNotificationHour = DaymarkEventDefaults.normalizedHour(components.hour ?? DaymarkEventDefaults.notificationHour)
+                defaultNotificationMinute = DaymarkEventDefaults.normalizedMinute(components.minute ?? DaymarkEventDefaults.notificationMinute)
+            }
+        )
     }
 
     private var notificationStatusText: String {
