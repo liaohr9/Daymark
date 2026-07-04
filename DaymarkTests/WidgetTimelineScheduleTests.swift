@@ -120,6 +120,16 @@ final class WidgetTimelineScheduleTests: XCTestCase {
         XCTAssertEqual(events.map(\.id), [activeOneID])
     }
 
+    func testWidgetSnapshotStoreDefaultsToLocalFallbackPath() {
+        let store = WidgetSnapshotStore()
+        let snapshotURL = store.snapshotURL()
+
+        XCTAssertFalse(WidgetSnapshotStore.usesAppGroupSnapshotStore)
+        XCTAssertTrue(snapshotURL.path.contains("/Library/Application Support/Daymark/WidgetSnapshot/"))
+        XCTAssertFalse(snapshotURL.path.contains(DaymarkSharedConstants.appGroupIdentifier))
+        XCTAssertEqual(snapshotURL.lastPathComponent, DaymarkSharedConstants.widgetSnapshotFileName)
+    }
+
     private func date(
         year: Int,
         month: Int,

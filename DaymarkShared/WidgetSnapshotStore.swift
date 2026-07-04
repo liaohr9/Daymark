@@ -10,6 +10,14 @@ private let widgetSnapshotLogger = Logger(
 struct WidgetSnapshotStore {
     static let shared = WidgetSnapshotStore()
 
+    static var usesAppGroupSnapshotStore: Bool {
+        #if USE_APP_GROUP_WIDGET_SNAPSHOT
+        true
+        #else
+        false
+        #endif
+    }
+
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
     private let fileManager: FileManager
@@ -80,14 +88,20 @@ struct WidgetSnapshotStore {
     }
 
     private func containerURL() -> URL {
-        #if !DEBUG
-        if let url = fileManager.containerURL(
-            forSecurityApplicationGroupIdentifier: DaymarkSharedConstants.appGroupIdentifier
-        ) {
-            widgetSnapshotLogger.info(
-                "containerURL usingAppGroup path=\(url.path, privacy: .public)"
+        #if USE_APP_GROUP_WIDGET_SNAPSHOT
+        if Self.usesAppGroupSnapshotStore {
+            if let url = fileManager.containerURL(
+                forSecurityApplicationGroupIdentifier: DaymarkSharedConstants.appGroupIdentifier
+            ) {
+                widgetSnapshotLogger.info(
+                    "containerURL usingAppGroup path=\(url.path, privacy: .public)"
+                )
+                return url
+            }
+
+            widgetSnapshotLogger.error(
+                "containerURL appGroupUnavailable identifier=\(DaymarkSharedConstants.appGroupIdentifier, privacy: .public)"
             )
-            return url
         }
         #endif
 

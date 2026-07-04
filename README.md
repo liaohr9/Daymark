@@ -32,7 +32,7 @@ DaymarkUITests/             macOS UI test target
 - Xcode 26.5 SDK or newer matching the project deployment target.
 - Swift 5 as configured by the Xcode project.
 
-The local development build uses ad-hoc signing and a local widget snapshot path under `~/Library/Application Support/Daymark/WidgetSnapshot/`, so it does not require a paid signing profile.
+The default build uses ad-hoc signing and a local widget snapshot path under `~/Library/Application Support/Daymark/WidgetSnapshot/`, so it does not require a paid signing profile.
 
 ## Build
 
@@ -89,7 +89,7 @@ UI tests are kept in `DaymarkUITests/`; avoid running them in unattended automat
 
 Daymark writes a compact JSON snapshot whenever events change, then asks WidgetKit to reload timelines. Widgets read this snapshot instead of opening SwiftData directly. This keeps widget rendering simple and avoids making the extension responsible for migrations.
 
-For public distribution with Developer ID or the Mac App Store, replace the local fallback snapshot entitlement strategy with a properly signed App Group.
+For public distribution with Developer ID or the Mac App Store, replace the local fallback snapshot entitlement strategy with a properly signed App Group and compile with `USE_APP_GROUP_WIDGET_SNAPSHOT`.
 
 ## Release 1.0.0
 

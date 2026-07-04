@@ -358,6 +358,19 @@
 - SHA-256: `9197e8e167cdb85326f9b46d8f80cad5966ef08108603e60d3b1dc0c3ce6d692`.
 - `DaymarkTests` passed after release configuration changes.
 
+## 2026-07-04 Release Snapshot Permission Fix
+- Symptom from latest Release app: `Widget 数据写入失败: You don't have permission to save the file "daymark-widget-snapshot.json" in the folder "group.liaohr.Daymark".`
+- Root cause: `WidgetSnapshotStore.containerURL()` used `FileManager.containerURL(forSecurityApplicationGroupIdentifier:)` for every non-Debug build, so the Release app still chose `group.liaohr.Daymark`.
+- Fix: default to the local fallback snapshot path and make App Group storage opt-in through `USE_APP_GROUP_WIDGET_SNAPSHOT`.
+- Regression: `WidgetTimelineScheduleTests.testWidgetSnapshotStoreDefaultsToLocalFallbackPath()` asserts the default path is under `/Library/Application Support/Daymark/WidgetSnapshot/` and not under `group.liaohr.Daymark`.
+- Verification:
+  - `xcodebuild ... test -only-testing:DaymarkTests` passed.
+  - Optimized Release build passed.
+  - Release binary strings include `containerURL usingFallback` and no `usingAppGroup`.
+  - App and widget entitlements include `/Library/Application Support/Daymark/`.
+- Rebuilt artifact: `/tmp/Daymark-1.0.0-macos-arm64.zip`.
+- SHA-256 after permission fix: `029a4b67e170eed017e4b9f398b551ef6d635939f0cf1fb61969dfbb2ac27abd`.
+
 ---
 
 # Notes: Daymark App Icon

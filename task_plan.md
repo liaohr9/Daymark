@@ -402,3 +402,27 @@ Publish the Daymark repository to GitHub and attach an optimized macOS Release b
 
 ## Status
 **Currently in Phase 5** - Release artifact is packaged; committing and publishing to GitHub next.
+
+---
+
+# Task Plan: Release Snapshot Permission Fix
+
+## Goal
+Fix the `v1.0.0` Release app so widget snapshot writing uses the local fallback path instead of the unsigned App Group container.
+
+## Phases
+- [x] Phase 1: Identify the failing path from the screenshot and current store implementation.
+- [x] Phase 2: Change the snapshot store to default to local fallback storage for unsigned builds.
+- [x] Phase 3: Add regression coverage for the default local snapshot path.
+- [x] Phase 4: Rebuild tests and optimized Release artifact.
+- [ ] Phase 5: Commit, push, and refresh the `v1.0.0` tag/artifact.
+
+## Decisions Made
+- Keep App Group support behind an explicit `USE_APP_GROUP_WIDGET_SNAPSHOT` compile flag.
+- Keep the normal local path at `~/Library/Application Support/Daymark/WidgetSnapshot/`.
+
+## Errors Encountered
+- The previous Release still preferred `group.liaohr.Daymark` because `WidgetSnapshotStore` used App Group whenever the build was not Debug.
+
+## Status
+**Currently in Phase 5** - Tests and Release build passed; committing and refreshing `v1.0.0` next.
