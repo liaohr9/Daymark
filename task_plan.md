@@ -277,3 +277,28 @@ Add a large desktop widget that shows multiple Daymark events at once while pres
 
 ## Status
 **Complete** - Large multi-event widget support is implemented; Debug build and `DaymarkTests` passed.
+
+---
+
+# Task Plan: Widget Gallery Icon and Family Registration
+
+## Goal
+Make the macOS widget gallery pick up Daymark's real icon and refresh the widget extension metadata after adding the large widget family.
+
+## Phases
+- [x] Phase 1: Inspect the registered widget extension bundle used by macOS.
+- [x] Phase 2: Add the app asset catalog to the widget extension resources.
+- [x] Phase 3: Bump app/widget build versions to force metadata refresh.
+- [x] Phase 4: Rebuild the default Xcode DerivedData product so LaunchServices/PluginKit see the updated extension.
+- [x] Phase 5: Run command-line build and unit-test verification.
+
+## Decisions Made
+- Keep using the existing `Daymark/Assets.xcassets` icon set instead of duplicating icon PNGs for the widget target.
+- Bump `CURRENT_PROJECT_VERSION` from 1 to 2 for the app and widget targets because Widget Gallery can cache extension metadata.
+- Build once with the repository `/tmp/DaymarkDerivedData` path for repeatable verification, then build once with Xcode's default DerivedData path to update the actually registered debug app bundle.
+
+## Errors Encountered
+- The registered `DaymarkWidget.appex` already contained the large-widget code, but it did not package `AppIcon.icns` or `Assets.car`; Widget Gallery therefore showed a generic icon and could continue showing stale metadata.
+
+## Status
+**Complete** - The widget extension now packages the app icon assets, the registered debug bundle has build version 2, and Debug build plus `DaymarkTests` passed.

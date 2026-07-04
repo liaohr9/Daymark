@@ -235,6 +235,30 @@
   - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
   - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
 
+## 2026-07-04 Widget Gallery Icon and Family Registration
+- User-visible symptom:
+  - Spotlight showed the updated Daymark app icon.
+  - macOS Widget Gallery still showed a generic Daymark icon and only small/medium widget previews.
+- Registered debug widget bundle:
+  - `/Users/liaohr/Library/Developer/Xcode/DerivedData/Daymark-fxcujvjwdnpoqedhnynrinafyeih/Build/Products/Debug/Daymark.app/Contents/PlugIns/DaymarkWidget.appex`
+- Findings:
+  - The registered widget binary already included large-widget strings, including `large events resolved`, so the large widget code was present.
+  - The widget extension resources did not include `AppIcon.icns` or `Assets.car`, so Widget Gallery had no target-specific icon asset to show.
+  - The widget extension `Info.plist` did not include `CFBundleIconFile` or `CFBundleIconName` before adding the asset catalog to the widget target.
+- Implementation result:
+  - Added `Daymark/Assets.xcassets` to the `DaymarkWidget` resources build phase.
+  - Set widget target asset catalog build settings for `AppIcon` and `AccentColor`.
+  - Bumped app and widget `CURRENT_PROJECT_VERSION` from `1` to `2` to help macOS refresh extension metadata.
+- Verification:
+  - `/tmp/DaymarkDerivedData` Debug build: `** BUILD SUCCEEDED **`
+  - Widget build log included `GenerateAssetSymbols`, `CompileAssetCatalogVariant`, and `Emplaced ... DaymarkWidget.appex/Contents/Resources/AppIcon.icns`.
+  - `/tmp/DaymarkDerivedData/Build/Products/Debug/Daymark.app/Contents/PlugIns/DaymarkWidget.appex/Contents/Info.plist` now has `CFBundleIconFile = AppIcon`, `CFBundleIconName = AppIcon`, and `CFBundleVersion = 2`.
+  - Default Xcode DerivedData Debug build: `** BUILD SUCCEEDED **`
+  - Default Xcode DerivedData widget bundle now contains `Resources/AppIcon.icns` and `Resources/Assets.car`.
+  - Final `pluginkit -m -A -v -i liaohr.Daymark.DaymarkWidget` reports the default DerivedData bundle with refreshed timestamp `2026-07-04 01:48:33 +0000`.
+  - The currently registered default DerivedData widget bundle has `CFBundleIconFile = AppIcon`, `CFBundleIconName = AppIcon`, `CFBundleVersion = 2`, `Resources/AppIcon.icns`, and `Resources/Assets.car`.
+  - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
+
 ---
 
 # Notes: Daymark App Icon
