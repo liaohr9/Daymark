@@ -326,6 +326,38 @@
 - Notes:
   - This was not verified through an automated widget click because that would require desktop UI interaction; the code path now uses a singleton SwiftUI `Window` scene, which prevents multiple main windows by construction.
 
+## 2026-07-04 ContentView View Extraction
+- Baseline:
+  - `Daymark/ContentView.swift`: 1328 lines.
+  - Worktree before refactor has one unrelated unstaged Xcode user scheme change in `Daymark.xcodeproj/xcuserdata/.../xcschememanagement.plist`.
+- Refactor target:
+  - Move sidebar rows/headers to `Daymark/SidebarViews.swift`.
+  - Move app-side widget preview views to `Daymark/WidgetPreviewViews.swift`.
+  - Move event detail form to `Daymark/EventDetailView.swift`.
+  - Move trash detail view to `Daymark/TrashEventDetailView.swift`.
+  - Keep behavior-owning functions and state in `ContentView.swift` for this pass.
+- Result:
+  - `Daymark/ContentView.swift`: 774 lines after extraction.
+  - Added `Daymark/SidebarViews.swift` for `EventRowView`, `SidebarSectionHeader`, and `TrashEventRowView`.
+  - Added `Daymark/WidgetPreviewViews.swift` for the app-side widget preview gallery/card implementation.
+  - Added `Daymark/EventDetailView.swift` for the editable event form and detail toolbar.
+  - Added `Daymark/TrashEventDetailView.swift` for restore/permanent-delete detail UI.
+  - `xcodebuild ... build` succeeded and compiled all four new Swift files.
+  - `xcodebuild ... test -only-testing:DaymarkTests` succeeded.
+
+## 2026-07-04 GitHub Release 1.0.0
+- Requested remote: `git@github.com:liaohr9/Daymark.git`.
+- Current branch before release publishing: `main`.
+- No existing Git remote was configured before this release pass.
+- `Daymark.xcodeproj/xcuserdata/.../xcschememanagement.plist` is tracked but is user-specific Xcode state; remove it from the Git index and ignore future `xcuserdata`.
+- Release artifact target: `/tmp/DaymarkReleaseDerivedData/Build/Products/Release/Daymark.app`.
+- Set `MARKETING_VERSION` to `1.0.0`.
+- Release build command succeeded with `SWIFT_OPTIMIZATION_LEVEL=-O`, `SWIFT_COMPILATION_MODE=wholemodule`, and `GCC_OPTIMIZATION_LEVEL=3`.
+- Release entitlements now include the local snapshot temporary path for app and widget: `/Library/Application Support/Daymark/`.
+- Packaged artifact: `/tmp/Daymark-1.0.0-macos-arm64.zip`.
+- SHA-256: `9197e8e167cdb85326f9b46d8f80cad5966ef08108603e60d3b1dc0c3ce6d692`.
+- `DaymarkTests` passed after release configuration changes.
+
 ---
 
 # Notes: Daymark App Icon

@@ -352,3 +352,53 @@ Move event sorting out of the sidebar toolbar into the macOS View menu, and show
 
 ## Status
 **Complete** - Sorting now lives in the macOS View menu, archived events have their own sidebar section, and Debug build plus `DaymarkTests` passed.
+
+---
+
+# Task Plan: ContentView View Extraction
+
+## Goal
+Reduce `ContentView.swift` size and responsibility by moving existing SwiftUI subviews into focused files without behavior changes.
+
+## Phases
+- [x] Phase 1: Record baseline structure and file-size target.
+- [x] Phase 2: Move sidebar row/header views into a sidebar-specific file.
+- [x] Phase 3: Move widget preview views into a preview-specific file.
+- [x] Phase 4: Move event and trash detail views into detail-specific files.
+- [x] Phase 5: Run command-line build/tests and record verification.
+
+## Decisions Made
+- Keep `ContentView` as the owner of selection, mutation, persistence, widget reload, and notification sync in this pass.
+- Do not change UI behavior, labels, shortcut wiring, or persistence behavior.
+- Use top-level internal view types for extracted views so `ContentView` can reference them across files.
+
+## Errors Encountered
+- None yet.
+
+## Status
+**Complete** - `ContentView.swift` now keeps the root composition and behavior logic, extracted view-only types build successfully, and Debug build plus `DaymarkTests` passed.
+
+---
+
+# Task Plan: GitHub Release 1.0.0
+
+## Goal
+Publish the Daymark repository to GitHub and attach an optimized macOS Release build as version `1.0.0`.
+
+## Phases
+- [x] Phase 1: Inspect repository, remote, and version settings.
+- [x] Phase 2: Add public README and repository ignore rules.
+- [x] Phase 3: Set app/widget marketing version to `1.0.0`.
+- [x] Phase 4: Build optimized Release artifact and package it.
+- [ ] Phase 5: Commit, push `main`, and create GitHub Release `v1.0.0`.
+
+## Decisions Made
+- Use `git@github.com:liaohr9/Daymark.git` as `origin` because the user provided it.
+- Keep local ad-hoc signing because this machine does not have a Developer ID signing requirement in the request.
+- Remove Xcode `xcuserdata` from Git tracking while keeping the local file.
+
+## Errors Encountered
+- Initial Release signature check showed the app/widget did not include the local snapshot temporary entitlement because Release build settings did not point at the entitlement files. Added Release `CODE_SIGN_ENTITLEMENTS` for both targets and rebuilt successfully.
+
+## Status
+**Currently in Phase 5** - Release artifact is packaged; committing and publishing to GitHub next.
