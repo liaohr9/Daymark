@@ -87,60 +87,76 @@ struct CountdownEventQuery: EntityQuery {
 struct DaymarkWidgetEntry: TimelineEntry {
     let date: Date
     let event: WidgetEventSnapshot?
+    let events: [WidgetEventSnapshot]
 }
 
 struct DaymarkWidgetProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> DaymarkWidgetEntry {
         widgetTimelineLogger.info("placeholder requested")
+        let events = placeholderEvents()
         return DaymarkWidgetEntry(
             date: Date(),
-            event: WidgetEventSnapshot(
-                id: UUID(),
-                title: "发布日",
-                targetDate: Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date(),
-                calendarMode: .startOfDay,
-                dayCountConvention: .zeroBased,
-                displayStyle: .days,
-                accentName: "blue",
-                symbolName: "calendar",
-                isArchived: false
-            )
+            event: events.first,
+            events: events
         )
     }
 
     func snapshot(for configuration: EventSelectionIntent, in context: Context) async -> DaymarkWidgetEntry {
         let selectedEventID = configuration.event?.id ?? "nil"
+        let familyDescription = String(describing: context.family)
         widgetTimelineLogger.info(
-            "snapshot requested selectedEventID=\(selectedEventID, privacy: .public)"
+            "snapshot requested family=\(familyDescription, privacy: .public) selectedEventID=\(selectedEventID, privacy: .public)"
         )
-        return entry(for: configuration)
+        return entry(for: configuration, family: context.family)
     }
 
     func timeline(for configuration: EventSelectionIntent, in context: Context) async -> Timeline<DaymarkWidgetEntry> {
         let selectedEventID = configuration.event?.id ?? "nil"
+        let familyDescription = String(describing: context.family)
         widgetTimelineLogger.info(
-            "timeline requested selectedEventID=\(selectedEventID, privacy: .public)"
+            "timeline requested family=\(familyDescription, privacy: .public) selectedEventID=\(selectedEventID, privacy: .public)"
         )
         let snapshot = WidgetSnapshotStore.shared.loadSnapshot()
         let event = resolvedEvent(for: configuration, in: snapshot)
+        let events = resolvedEvents(for: configuration, in: snapshot, family: context.family)
         let entryDates = WidgetTimelineSchedule.dailyEntryDates()
         let entries = entryDates.map { date in
-            DaymarkWidgetEntry(date: date, event: event)
+            DaymarkWidgetEntry(date: date, event: event, events: events)
         }
         let firstEntryDate = entries.first?.date.description ?? "nil"
         let lastEntryDate = entries.last?.date.description ?? "nil"
         widgetTimelineLogger.info(
-            "timeline built entries=\(entries.count) firstEntryDate=\(firstEntryDate, privacy: .public) lastEntryDate=\(lastEntryDate, privacy: .public)"
+            "timeline built entries=\(entries.count) widgetEvents=\(events.count) firstEntryDate=\(firstEntryDate, privacy: .public) lastEntryDate=\(lastEntryDate, privacy: .public)"
         )
 
         return Timeline(entries: entries, policy: .atEnd)
     }
 
-    private func entry(for configuration: EventSelectionIntent) -> DaymarkWidgetEntry {
+    private func entry(for configuration: EventSelectionIntent, family: WidgetFamily) -> DaymarkWidgetEntry {
         let snapshot = WidgetSnapshotStore.shared.loadSnapshot()
         let event = resolvedEvent(for: configuration, in: snapshot)
+        let events = resolvedEvents(for: configuration, in: snapshot, family: family)
 
-        return DaymarkWidgetEntry(date: Date(), event: event)
+        return DaymarkWidgetEntry(date: Date(), event: event, events: events)
+    }
+
+    private func resolvedEvents(
+        for configuration: EventSelectionIntent,
+        in snapshot: WidgetSnapshot,
+        family: WidgetFamily
+    ) -> [WidgetEventSnapshot] {
+        let selectedEventID = configuration.event?.uuid
+        guard family == .systemLarge else {
+            return resolvedEvent(for: configuration, in: snapshot).map { [$0] } ?? []
+        }
+
+        let events = snapshot.eventsForLargeWidget(matching: selectedEventID)
+        let selectedIDLog = selectedEventID?.uuidString ?? "nil"
+        let firstIDLog = events.first?.id.uuidString ?? "nil"
+        widgetTimelineLogger.info(
+            "large events resolved selectedEventID=\(selectedIDLog, privacy: .public) returnedEvents=\(events.count) firstEventID=\(firstIDLog, privacy: .public)"
+        )
+        return events
     }
 
     private func resolvedEvent(
@@ -157,6 +173,27 @@ struct DaymarkWidgetProvider: AppIntentTimelineProvider {
 
         return event
     }
+
+    private func placeholderEvents() -> [WidgetEventSnapshot] {
+        let now = Date()
+        let calendar = Calendar.current
+        let titles = ["发布日", "旅行", "纪念日", "账单", "会议"]
+        let dayOffsets = [30, 12, -118, 3, 45]
+
+        return zip(titles, dayOffsets).map { title, dayOffset in
+            WidgetEventSnapshot(
+                id: UUID(),
+                title: title,
+                targetDate: calendar.date(byAdding: .day, value: dayOffset, to: now) ?? now,
+                calendarMode: .startOfDay,
+                dayCountConvention: .zeroBased,
+                displayStyle: .days,
+                accentName: "blue",
+                symbolName: "calendar",
+                isArchived: false
+            )
+        }
+    }
 }
 
 struct DaymarkWidgetEntryView: View {
@@ -165,14 +202,26 @@ struct DaymarkWidgetEntryView: View {
     let entry: DaymarkWidgetEntry
 
     var body: some View {
-        if let event = entry.event {
-            eventView(event)
+        if family == .systemLarge {
+            largeWidgetView
+        } else if let event = entry.event {
+            singleEventView(event)
         } else {
             emptyView
         }
     }
 
-    private func eventView(_ event: WidgetEventSnapshot) -> some View {
+    @ViewBuilder
+    private var largeWidgetView: some View {
+        let events = entry.events.isEmpty ? entry.event.map { [$0] } ?? [] : entry.events
+        if events.isEmpty {
+            emptyView
+        } else {
+            multiEventView(events)
+        }
+    }
+
+    private func singleEventView(_ event: WidgetEventSnapshot) -> some View {
         let presentation = CountdownCalculator.presentation(
             for: event.targetDate,
             now: entry.date,
@@ -199,6 +248,104 @@ struct DaymarkWidgetEntryView: View {
         .containerBackground(.background, for: .widget)
         .widgetURL(URL(string: "daymark://event/\(event.id.uuidString)"))
         .accessibilityLabel("\(event.title)，\(presentation.accessibilityText)")
+    }
+
+    private func multiEventView(_ events: [WidgetEventSnapshot]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "calendar")
+                    .foregroundStyle(.tint)
+                Text("Daymark")
+                    .font(.headline)
+                Spacer(minLength: 0)
+                Text("\(events.count) 个事件")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(events) { event in
+                    largeEventRow(event)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .containerBackground(.background, for: .widget)
+        .widgetURL(URL(string: "daymark://events"))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(events.map { event in
+            let presentation = CountdownCalculator.presentation(
+                for: event.targetDate,
+                now: entry.date,
+                mode: event.calendarMode,
+                convention: event.dayCountConvention,
+                displayStyle: event.displayStyle
+            )
+            return "\(event.title)，\(presentation.accessibilityText)"
+        }.joined(separator: "；"))
+    }
+
+    private func largeEventRow(_ event: WidgetEventSnapshot) -> some View {
+        let presentation = CountdownCalculator.presentation(
+            for: event.targetDate,
+            now: entry.date,
+            mode: event.calendarMode,
+            convention: event.dayCountConvention,
+            displayStyle: event.displayStyle
+        )
+        let dateStyle = Date.FormatStyle(
+            date: .abbreviated,
+            time: event.calendarMode == .exactTime ? .shortened : .omitted
+        )
+
+        return HStack(alignment: .center, spacing: 10) {
+            Image(systemName: event.symbolName)
+                .font(.headline)
+                .foregroundStyle(.tint)
+                .frame(width: 22)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(event.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+
+                Text(event.targetDate, format: dateStyle)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            largeCountdownValue(presentation)
+                .frame(minWidth: 86, alignment: .trailing)
+        }
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func largeCountdownValue(_ presentation: CountdownPresentation) -> some View {
+        if presentation.status == .today {
+            Text("今天")
+                .font(.headline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(widgetStatusLabel(presentation.status))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+
+                Text(presentation.valueText)
+                    .font(.title3.weight(.semibold))
+                    .monospacedDigit()
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.58)
+            .allowsTightening(true)
+        }
     }
 
     private func eventHeader(_ event: WidgetEventSnapshot) -> some View {
@@ -282,8 +429,8 @@ struct DaymarkWidget: Widget {
             DaymarkWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Daymark")
-        .description("在桌面显示一个事件的倒计时或已经过去的天数。")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .description("在桌面显示一个或多个事件的倒计时和计日状态。")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 

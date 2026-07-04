@@ -215,6 +215,26 @@
   - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
   - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
 
+## 2026-07-04 Large Multi-Event Widget
+- Current widget before this pass:
+  - `DaymarkWidget` supported only `.systemSmall` and `.systemMedium`.
+  - `DaymarkWidgetEntry` carried one selected/default `WidgetEventSnapshot`.
+  - Small and medium widgets already use a centered countdown value layout that should not change.
+- Implementation target:
+  - Add `.systemLarge` support.
+  - Keep small/medium widgets single-event.
+  - Show up to 5 active events in the large widget.
+  - Put the selected/default event first, then upcoming active events by target date.
+- Implementation result:
+  - Added `WidgetSnapshot.activeEventsSortedByTargetDate` and `eventsForLargeWidget(matching:limit:)`.
+  - `DaymarkWidgetEntry` now carries both `event` and `events`.
+  - Large widget renders a compact multi-event list with icon, title, target date, and countdown value per row.
+  - Large widget uses `daymark://events` as its generic widget URL.
+  - Added tests for default-first ordering, selected-first ordering, archived filtering, and result limits.
+- Verification:
+  - `xcodebuild ... build`: `** BUILD SUCCEEDED **`
+  - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
+
 ---
 
 # Notes: Daymark App Icon

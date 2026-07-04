@@ -252,3 +252,28 @@ Replace the event detail preview with a closer simulation of the actual desktop 
 
 ## Status
 **Complete** - Event detail now shows small and medium widget-style previews; Debug build and `DaymarkTests` passed.
+
+---
+
+# Task Plan: Large Multi-Event Widget
+
+## Goal
+Add a large desktop widget that shows multiple Daymark events at once while preserving the existing small and medium single-event widgets.
+
+## Phases
+- [x] Phase 1: Confirm current git state and inspect widget provider/rendering.
+- [x] Phase 2: Add shared event selection logic for multi-event widget rows.
+- [x] Phase 3: Update widget entry/provider/view to support `.systemLarge`.
+- [x] Phase 4: Add focused tests for multi-event ordering and filtering.
+- [x] Phase 5: Run command-line build/tests and commit.
+
+## Decisions Made
+- Small and medium widgets keep the existing selected/default single-event behavior.
+- Large widget shows multiple active events, with the selected/default event first and upcoming events after it.
+- Limit the large widget list to 5 events to avoid cramped rows and text overlap.
+
+## Errors Encountered
+- None yet.
+
+## Status
+**Complete** - Large multi-event widget support is implemented; Debug build and `DaymarkTests` passed.

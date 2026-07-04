@@ -71,6 +71,15 @@ struct WidgetSnapshot: Codable, Hashable {
         events.filter { !$0.isArchived }
     }
 
+    var activeEventsSortedByTargetDate: [WidgetEventSnapshot] {
+        activeEvents.sorted { lhs, rhs in
+            if lhs.targetDate == rhs.targetDate {
+                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+            }
+            return lhs.targetDate < rhs.targetDate
+        }
+    }
+
     func event(matching id: UUID?) -> WidgetEventSnapshot? {
         if let id, let event = activeEvents.first(where: { $0.id == id }) {
             return event
@@ -78,6 +87,19 @@ struct WidgetSnapshot: Codable, Hashable {
         if let defaultEventID, let event = activeEvents.first(where: { $0.id == defaultEventID }) {
             return event
         }
-        return activeEvents.sorted { $0.targetDate < $1.targetDate }.first
+        return activeEventsSortedByTargetDate.first
+    }
+
+    func eventsForLargeWidget(matching id: UUID?, limit: Int = 5) -> [WidgetEventSnapshot] {
+        guard limit > 0 else { return [] }
+
+        var selectedEvents: [WidgetEventSnapshot] = []
+        if let event = event(matching: id) {
+            selectedEvents.append(event)
+        }
+
+        let selectedIDs = Set(selectedEvents.map(\.id))
+        let remainingEvents = activeEventsSortedByTargetDate.filter { !selectedIDs.contains($0.id) }
+        return Array((selectedEvents + remainingEvents).prefix(limit))
     }
 }

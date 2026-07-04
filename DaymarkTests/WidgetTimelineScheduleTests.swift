@@ -65,6 +65,61 @@ final class WidgetTimelineScheduleTests: XCTestCase {
         XCTAssertEqual(Set(dates).count, dates.count)
     }
 
+    func testLargeWidgetEventsUseDefaultFirstThenUpcomingEvents() {
+        let defaultEventID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let soonEventID = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+        let laterEventID = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+        let snapshot = WidgetSnapshot(
+            generatedAt: date(year: 2026, month: 7, day: 4, hour: 12, minute: 0),
+            defaultEventID: defaultEventID,
+            events: [
+                widgetEvent(id: laterEventID, title: "Later", day: 20),
+                widgetEvent(id: soonEventID, title: "Soon", day: 8),
+                widgetEvent(id: defaultEventID, title: "Default", day: 30)
+            ]
+        )
+
+        let events = snapshot.eventsForLargeWidget(matching: nil, limit: 3)
+
+        XCTAssertEqual(events.map(\.id), [defaultEventID, soonEventID, laterEventID])
+    }
+
+    func testLargeWidgetEventsUseSelectedFirst() {
+        let selectedEventID = UUID(uuidString: "44444444-4444-4444-4444-444444444444")!
+        let soonEventID = UUID(uuidString: "55555555-5555-5555-5555-555555555555")!
+        let snapshot = WidgetSnapshot(
+            generatedAt: date(year: 2026, month: 7, day: 4, hour: 12, minute: 0),
+            defaultEventID: nil,
+            events: [
+                widgetEvent(id: soonEventID, title: "Soon", day: 8),
+                widgetEvent(id: selectedEventID, title: "Selected", day: 30)
+            ]
+        )
+
+        let events = snapshot.eventsForLargeWidget(matching: selectedEventID, limit: 2)
+
+        XCTAssertEqual(events.map(\.id), [selectedEventID, soonEventID])
+    }
+
+    func testLargeWidgetEventsFilterArchivedAndRespectLimit() {
+        let activeOneID = UUID(uuidString: "66666666-6666-6666-6666-666666666666")!
+        let activeTwoID = UUID(uuidString: "77777777-7777-7777-7777-777777777777")!
+        let archivedID = UUID(uuidString: "88888888-8888-8888-8888-888888888888")!
+        let snapshot = WidgetSnapshot(
+            generatedAt: date(year: 2026, month: 7, day: 4, hour: 12, minute: 0),
+            defaultEventID: nil,
+            events: [
+                widgetEvent(id: archivedID, title: "Archived", day: 1, isArchived: true),
+                widgetEvent(id: activeOneID, title: "Active One", day: 2),
+                widgetEvent(id: activeTwoID, title: "Active Two", day: 3)
+            ]
+        )
+
+        let events = snapshot.eventsForLargeWidget(matching: nil, limit: 1)
+
+        XCTAssertEqual(events.map(\.id), [activeOneID])
+    }
+
     private func date(
         year: Int,
         month: Int,
@@ -82,5 +137,24 @@ final class WidgetTimelineScheduleTests: XCTestCase {
         components.minute = minute
         components.second = 0
         return calendar.date(from: components)!
+    }
+
+    private func widgetEvent(
+        id: UUID,
+        title: String,
+        day: Int,
+        isArchived: Bool = false
+    ) -> WidgetEventSnapshot {
+        WidgetEventSnapshot(
+            id: id,
+            title: title,
+            targetDate: date(year: 2026, month: 7, day: day, hour: 9, minute: 0),
+            calendarMode: .startOfDay,
+            dayCountConvention: .zeroBased,
+            displayStyle: .days,
+            accentName: "blue",
+            symbolName: "calendar",
+            isArchived: isArchived
+        )
     }
 }
