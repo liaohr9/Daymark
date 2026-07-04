@@ -302,3 +302,26 @@ Make the macOS widget gallery pick up Daymark's real icon and refresh the widget
 
 ## Status
 **Complete** - The widget extension now packages the app icon assets, the registered debug bundle has build version 2, and Debug build plus `DaymarkTests` passed.
+
+---
+
+# Task Plan: Sidebar Archive and View Menu Sort
+
+## Goal
+Move event sorting out of the sidebar toolbar into the macOS View menu, and show archived events as their own collapsible sidebar section.
+
+## Phases
+- [x] Phase 1: Inspect current sidebar, sorting, and archive filtering.
+- [x] Phase 2: Add a View-menu sorting command wired to the same event sort setting.
+- [x] Phase 3: Replace the "显示归档" toolbar toggle with an "归档" sidebar section.
+- [x] Phase 4: Run command-line build/tests and record verification.
+
+## Decisions Made
+- Use the existing `CountdownEvent.isArchived` field; no data migration is needed.
+- Store the sort order in app storage so the View menu command and sidebar list share one setting.
+
+## Errors Encountered
+- None yet.
+
+## Status
+**Complete** - Sorting now lives in the macOS View menu, archived events have their own sidebar section, and Debug build plus `DaymarkTests` passed.

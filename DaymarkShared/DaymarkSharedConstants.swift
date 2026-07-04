@@ -7,5 +7,6 @@ enum DaymarkSharedConstants {
     static let fallbackSnapshotDirectoryName = "WidgetSnapshot"
     static let defaultEventIDKey = "defaultEventID"
     static let dayCountConventionKey = "dayCountConvention"
+    static let eventSortOrderKey = "daymark.eventSortOrder"
     static let logSubsystem = "liaohr.Daymark"
 }

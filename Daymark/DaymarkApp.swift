@@ -16,6 +16,11 @@ private let appNotificationLogger = Logger(
     category: "NotificationDelegate"
 )
 
+private let appCommandLogger = Logger(
+    subsystem: DaymarkSharedConstants.logSubsystem,
+    category: "Commands"
+)
+
 final class DaymarkNotificationDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
@@ -68,9 +73,43 @@ struct DaymarkApp: App {
             ContentView()
         }
         .modelContainer(sharedModelContainer)
+        .commands {
+            DaymarkViewCommands()
+        }
 
         Settings {
             SettingsView()
         }
+    }
+}
+
+private struct DaymarkViewCommands: Commands {
+    @AppStorage(DaymarkSharedConstants.eventSortOrderKey) private var eventSortOrderRawValue = EventSortOrder.targetDateAscending.rawValue
+
+    var body: some Commands {
+        CommandGroup(after: .sidebar) {
+            Picker("事件排序", selection: eventSortOrderBinding) {
+                ForEach(EventSortOrder.allCases) { sortOrder in
+                    Label(sortOrder.displayName, systemImage: sortOrder.systemImageName)
+                        .tag(sortOrder)
+                }
+            }
+        }
+    }
+
+    private var eventSortOrder: EventSortOrder {
+        EventSortOrder(rawValue: eventSortOrderRawValue) ?? .targetDateAscending
+    }
+
+    private var eventSortOrderBinding: Binding<EventSortOrder> {
+        Binding(
+            get: { eventSortOrder },
+            set: { newValue in
+                eventSortOrderRawValue = newValue.rawValue
+                appCommandLogger.info(
+                    "eventSortOrder changed from view menu value=\(newValue.rawValue, privacy: .public)"
+                )
+            }
+        )
     }
 }

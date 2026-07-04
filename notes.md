@@ -259,6 +259,24 @@
   - The currently registered default DerivedData widget bundle has `CFBundleIconFile = AppIcon`, `CFBundleIconName = AppIcon`, `CFBundleVersion = 2`, `Resources/AppIcon.icns`, and `Resources/Assets.car`.
   - `xcodebuild ... -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
 
+## 2026-07-04 Sidebar Archive and View Menu Sort
+- User-visible target:
+  - Remove the compact sort button from the window/sidebar toolbar.
+  - Put sorting under the macOS menu bar `View` menu.
+  - Remove the `显示归档` button and show archived events as a normal left sidebar section.
+- Implementation result:
+  - Added `DaymarkViewCommands` in `Daymark/DaymarkApp.swift`.
+  - Added `CommandGroup(after: .sidebar)` with a `Picker("事件排序", ...)`, so sorting is available from the system menu bar View menu.
+  - Moved `eventSortOrderRawValue` from `@SceneStorage` to `@AppStorage(DaymarkSharedConstants.eventSortOrderKey)` so the menu command and sidebar list share one setting.
+  - Split `ContentView` event lists into `visibleEvents` and `visibleArchivedEvents`.
+  - Added a collapsible `归档` sidebar section between `事件` and `回收站`.
+  - Removed the sidebar toolbar sort menu and `显示归档` toggle.
+  - Updated selection fallback so archived events still open the normal event detail pane.
+- Verification:
+  - `xcodebuild ... -derivedDataPath /tmp/DaymarkDerivedData build`: `** BUILD SUCCEEDED **`
+  - `xcodebuild ... -derivedDataPath /tmp/DaymarkDerivedData -only-testing:DaymarkTests test`: `** TEST SUCCEEDED **`
+  - Default Xcode DerivedData Debug build: `** BUILD SUCCEEDED **`
+
 ---
 
 # Notes: Daymark App Icon

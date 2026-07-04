@@ -8,7 +8,7 @@ private let contentLogger = Logger(
     category: "ContentView"
 )
 
-private enum EventSortOrder: String, CaseIterable, Identifiable {
+enum EventSortOrder: String, CaseIterable, Identifiable {
     case targetDateAscending
     case titleAscending
     case createdAtDescending
@@ -49,9 +49,9 @@ struct ContentView: View {
 
     @AppStorage(DaymarkSharedConstants.defaultEventIDKey) private var defaultEventIDRawValue = ""
     @AppStorage(DaymarkSharedConstants.dayCountConventionKey) private var defaultConventionRawValue = DayCountConvention.zeroBased.rawValue
+    @AppStorage(DaymarkSharedConstants.eventSortOrderKey) private var eventSortOrderRawValue = EventSortOrder.targetDateAscending.rawValue
 
     @State private var selectedEventID: UUID?
-    @State private var showArchived = false
     @State private var widgetSnapshotError: String?
     @State private var pendingDeleteEventIDs: [UUID] = []
     @State private var isShowingDeleteConfirmation = false
@@ -59,9 +59,9 @@ struct ContentView: View {
     @State private var isShowingPermanentDeleteConfirmation = false
     @SceneStorage("daymark.widgetStatusSectionExpanded") private var isWidgetStatusSectionExpanded = true
     @SceneStorage("daymark.eventsSectionExpanded") private var isEventsSectionExpanded = true
+    @SceneStorage("daymark.archivedSectionExpanded") private var isArchivedSectionExpanded = true
     @SceneStorage("daymark.trashSectionExpanded") private var isTrashSectionExpanded = true
     @SceneStorage("daymark.eventSearchText") private var eventSearchText = ""
-    @SceneStorage("daymark.eventSortOrder") private var eventSortOrderRawValue = EventSortOrder.targetDateAscending.rawValue
 
     private var defaultDayCountConvention: DayCountConvention {
         DayCountConvention(rawValue: defaultConventionRawValue) ?? .zeroBased
@@ -72,15 +72,30 @@ struct ContentView: View {
     }
 
     private var visibleEvents: [CountdownEvent] {
-        sortEvents(searchFilteredEvents)
+        sortEvents(searchFilteredEvents(from: regularEvents))
     }
 
-    private var searchFilteredEvents: [CountdownEvent] {
-        let archiveFilteredEvents = activeEvents.filter { showArchived || !$0.isArchived }
-        guard hasEventSearch else { return archiveFilteredEvents }
+    private var visibleArchivedEvents: [CountdownEvent] {
+        sortEvents(searchFilteredEvents(from: archivedEvents))
+    }
+
+    private var visibleSidebarEvents: [CountdownEvent] {
+        visibleEvents + visibleArchivedEvents
+    }
+
+    private var regularEvents: [CountdownEvent] {
+        activeEvents.filter { !$0.isArchived }
+    }
+
+    private var archivedEvents: [CountdownEvent] {
+        activeEvents.filter(\.isArchived)
+    }
+
+    private func searchFilteredEvents(from events: [CountdownEvent]) -> [CountdownEvent] {
+        guard hasEventSearch else { return events }
 
         let query = normalizedSearchText
-        return archiveFilteredEvents.filter { event in
+        return events.filter { event in
             event.trimmedTitle.localizedStandardContains(query)
                 || event.symbolName.localizedStandardContains(query)
         }
@@ -98,18 +113,6 @@ struct ContentView: View {
         EventSortOrder(rawValue: eventSortOrderRawValue) ?? .targetDateAscending
     }
 
-    private var eventSortOrderBinding: Binding<EventSortOrder> {
-        Binding(
-            get: { eventSortOrder },
-            set: { newValue in
-                eventSortOrderRawValue = newValue.rawValue
-                contentLogger.info(
-                    "eventSortOrder changed value=\(newValue.rawValue, privacy: .public)"
-                )
-            }
-        )
-    }
-
     private var trashEvents: [CountdownEvent] {
         events
             .filter { event in
@@ -123,7 +126,7 @@ struct ContentView: View {
 
     private var selectedEvent: CountdownEvent? {
         guard let selectedEventID else { return nil }
-        return visibleEvents.first { $0.id == selectedEventID }
+        return visibleSidebarEvents.first { $0.id == selectedEventID }
     }
 
     private var selectedTrashEvent: CountdownEvent? {
@@ -225,6 +228,50 @@ struct ContentView: View {
                     )
                 }
 
+                Section(isExpanded: $isArchivedSectionExpanded) {
+                    if visibleArchivedEvents.isEmpty {
+                        Label(
+                            hasEventSearch ? "没有匹配的归档事件" : "暂无归档",
+                            systemImage: hasEventSearch ? "magnifyingglass" : "archivebox"
+                        )
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                    } else {
+                        ForEach(visibleArchivedEvents) { event in
+                            EventRowView(
+                                event: event,
+                                isDefaultEvent: event.id.uuidString == defaultEventIDRawValue
+                            )
+                                .tag(event.id)
+                                .contextMenu {
+                                    Button {
+                                        selectedEventID = event.id
+                                        toggleDefaultEvent(event)
+                                    } label: {
+                                        Label(
+                                            event.id.uuidString == defaultEventIDRawValue ? "取消默认 Widget 事件" : "设为默认 Widget 事件",
+                                            systemImage: event.id.uuidString == defaultEventIDRawValue ? "star.slash" : "star"
+                                        )
+                                    }
+
+                                    Divider()
+
+                                    Button(role: .destructive) {
+                                        requestDelete(event)
+                                    } label: {
+                                        Label("删除", systemImage: "trash")
+                                    }
+                                }
+                        }
+                        .onDelete(perform: deleteArchivedEvents)
+                    }
+                } header: {
+                    SidebarSectionHeader(
+                        title: "归档",
+                        isExpanded: $isArchivedSectionExpanded
+                    )
+                }
+
                 Section(isExpanded: $isTrashSectionExpanded) {
                     if trashEvents.isEmpty {
                         Label("回收站为空", systemImage: "trash")
@@ -266,26 +313,6 @@ struct ContentView: View {
             .listStyle(.sidebar)
             .navigationTitle("Daymark")
             .searchable(text: $eventSearchText, placement: .sidebar, prompt: "搜索事件")
-            .toolbar {
-                ToolbarItemGroup {
-                    Menu {
-                        Picker("排序", selection: eventSortOrderBinding) {
-                            ForEach(EventSortOrder.allCases) { sortOrder in
-                                Label(sortOrder.displayName, systemImage: sortOrder.systemImageName)
-                                    .tag(sortOrder)
-                            }
-                        }
-                    } label: {
-                        Label("排序", systemImage: "arrow.up.arrow.down")
-                    }
-                    .help("调整事件排序")
-
-                    Toggle(isOn: $showArchived) {
-                        Label("显示归档", systemImage: "archivebox")
-                    }
-                    .toggleStyle(.button)
-                }
-            }
         } detail: {
             if let selectedEvent {
                 EventDetailView(
@@ -356,11 +383,11 @@ struct ContentView: View {
         }
         .onAppear {
             if selectedEventID == nil {
-                selectedEventID = visibleEvents.first?.id ?? trashEvents.first?.id
+                selectedEventID = visibleSidebarEvents.first?.id ?? trashEvents.first?.id
             }
             let selectedID = selectedEventID?.uuidString ?? "nil"
             contentLogger.info(
-                "onAppear events=\(events.count) activeEvents=\(activeEvents.count) visibleEvents=\(visibleEvents.count) trashEvents=\(trashEvents.count) selectedEventID=\(selectedID, privacy: .public) defaultEventID=\(defaultEventIDRawValue, privacy: .public)"
+                "onAppear events=\(events.count) activeEvents=\(activeEvents.count) visibleEvents=\(visibleEvents.count) visibleArchivedEvents=\(visibleArchivedEvents.count) trashEvents=\(trashEvents.count) selectedEventID=\(selectedID, privacy: .public) defaultEventID=\(defaultEventIDRawValue, privacy: .public)"
             )
             saveAndReloadWidgets()
         }
@@ -404,6 +431,11 @@ struct ContentView: View {
 
     private func deleteEvents(offsets: IndexSet) {
         let targets = offsets.map { visibleEvents[$0] }
+        requestDelete(targets)
+    }
+
+    private func deleteArchivedEvents(offsets: IndexSet) {
+        let targets = offsets.map { visibleArchivedEvents[$0] }
         requestDelete(targets)
     }
 
@@ -477,7 +509,7 @@ struct ContentView: View {
         let deletedAt = Date()
 
         if let currentSelectionID = selectedEventID, targetIDs.contains(currentSelectionID) {
-            selectedEventID = visibleEvents.first { !targetIDs.contains($0.id) }?.id
+            selectedEventID = visibleSidebarEvents.first { !targetIDs.contains($0.id) }?.id
         }
 
         if let defaultEventID = UUID(uuidString: defaultEventIDRawValue), targetIDs.contains(defaultEventID) {
@@ -562,7 +594,7 @@ struct ContentView: View {
     private func permanentlyDelete(_ events: [CountdownEvent]) {
         let targetIDs = Set(events.map(\.id))
         if let currentSelectionID = selectedEventID, targetIDs.contains(currentSelectionID) {
-            selectedEventID = visibleEvents.first { !targetIDs.contains($0.id) }?.id
+            selectedEventID = visibleSidebarEvents.first { !targetIDs.contains($0.id) }?.id
                 ?? trashEvents.first { !targetIDs.contains($0.id) }?.id
         }
 
@@ -583,7 +615,7 @@ struct ContentView: View {
     private func saveAndReloadWidgets(including additionalEvents: [CountdownEvent] = []) {
         let purgedCount = purgeExpiredTrash()
         contentLogger.info(
-            "saveAndReloadWidgets start queryEvents=\(events.count) activeEvents=\(activeEvents.count) visibleEvents=\(visibleEvents.count) trashEvents=\(trashEvents.count) additionalEvents=\(additionalEvents.count) purgedTrashEvents=\(purgedCount)"
+            "saveAndReloadWidgets start queryEvents=\(events.count) activeEvents=\(activeEvents.count) visibleEvents=\(visibleEvents.count) visibleArchivedEvents=\(visibleArchivedEvents.count) trashEvents=\(trashEvents.count) additionalEvents=\(additionalEvents.count) purgedTrashEvents=\(purgedCount)"
         )
         do {
             try modelContext.save()
@@ -649,7 +681,7 @@ struct ContentView: View {
         contentLogger.info("purgeExpiredTrash count=\(expiredEvents.count)")
         for event in expiredEvents {
             if selectedEventID == event.id {
-                selectedEventID = visibleEvents.first { $0.id != event.id }?.id
+                selectedEventID = visibleSidebarEvents.first { $0.id != event.id }?.id
             }
             if defaultEventIDRawValue == event.id.uuidString {
                 defaultEventIDRawValue = ""
